@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "packages/core/src/**/*.ts",
+    "packages/daemon/src/**/*.ts",
+    "packages/export-worker/src/**/*.ts",
+    "packages/obsidian/src/**/*.ts",
+    "packages/browser/src/**/*.ts",
+    "packages/browser/src/**/*.tsx",
+    "packages/*/test/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/dist", "**/node_modules"]
+}

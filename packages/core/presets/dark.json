@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "name": "dark",
+  "version": "1.0.0",
+  "title": "Dark",
+  "description": "Dark canvas with authored light-on-dark colors (renders as-is in light-theme viewers; dark-theme Excalidraw applies its own inversion).",
+  "canvas": { "background": "#121212", "theme": "light", "gridSize": null },
+  "typography": {
+    "fontFamily": 5,
+    "fontSize": 20,
+    "titleFontFamily": 5,
+    "titleFontSize": 30,
+    "edgeLabelFontSize": 15,
+    "textAlign": "center",
+    "verticalAlign": "middle",
+    "lineHeight": 1.25
+  },
+  "shape": {
+    "strokeColor": "#ced4da",
+    "backgroundColor": "#1e1e1e",
+    "fillStyle": "solid",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "roughness": 1,
+    "roundness": { "type": 3 },
+    "opacity": 100,
+    "textColor": "#f1f3f5",
+    "padding": { "x": 24, "y": 14 },
+    "minWidth": 120,
+    "minHeight": 56,
+    "shapes": {
+      "round": { "roundness": { "type": 3 } },
+      "ellipse": { "roundness": null },
+      "diamond": { "roundness": { "type": 2 } },
+      "frame": { "roughness": 0, "strokeStyle": "dashed", "backgroundColor": "transparent" }
+    }
+  },
+  "edge": {
+    "strokeColor": "#ced4da",
+    "backgroundColor": "transparent",
+    "fillStyle": "solid",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "roughness": 1,
+    "roundness": { "type": 2 },
+    "startArrowhead": null,
+    "endArrowhead": "arrow",
+    "opacity": 100,
+    "label": { "fontFamily": 5, "fontSize": 15, "color": "#f1f3f5" },
+    "kinds": {
+      "arrow": {},
+      "line": { "endArrowhead": null },
+      "dashed": { "strokeStyle": "dashed" },
+      "dotted": { "strokeStyle": "dotted" },
+      "bi": { "startArrowhead": "arrow", "endArrowhead": "arrow" },
+      "elbow": {}
+    }
+  },
+  "heading": { "fontFamily": 5, "fontSize": 30, "color": "#f8f9fa" },
+  "defaultTone": "neutral",
+  "tones": {
+    "neutral": { "fill": "#1e1e1e", "stroke": "#ced4da", "text": "#f1f3f5" },
+    "primary": { "fill": "#10284d", "stroke": "#4dabf7", "text": "#e7f5ff" },
+    "accent": { "fill": "#3a1e0a", "stroke": "#ff922b", "text": "#fff4e6" },
+    "success": { "fill": "#10301f", "stroke": "#51cf66", "text": "#ebfbee" },
+    "warn": { "fill": "#3b2a0a", "stroke": "#fcc419", "text": "#fff9db" },
+    "danger": { "fill": "#3b1010", "stroke": "#ff6b6b", "text": "#fff5f5" },
+    "info": { "fill": "#0b2a30", "stroke": "#22b8cf", "text": "#e3fafc" },
+    "violet": { "fill": "#241a44", "stroke": "#9775fa", "text": "#f3f0ff" },
+    "muted": { "fill": "#212529", "stroke": "#868e96", "text": "#ced4da" }
+  },
+  "layout": { "direction": "LR", "rankGap": 120, "nodeGap": 56, "padding": 40, "titleGap": 28 }
+}

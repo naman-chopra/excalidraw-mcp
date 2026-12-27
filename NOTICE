@@ -1,0 +1,65 @@
+NOTICE — third-party components and attributions
+=================================================
+
+excalidraw-mcp is licensed under the MIT License (see LICENSE). It builds on
+and redistributes work from the following projects. Their licenses and
+attributions are reproduced or referenced below; nothing here changes the
+license of excalidraw-mcp itself.
+
+Runtime / bundled dependencies
+------------------------------
+
+* Excalidraw (@excalidraw/excalidraw 0.18.1) — MIT
+  Copyright (c) Excalidraw. The browser UI bundles the Excalidraw React
+  components, its fonts (served locally from /fonts) and locale files
+  (served locally from /locales). See https://github.com/excalidraw/excalidraw
+  and the package's LICENSE for details.
+
+* React / React DOM 18.3.1 — MIT, Copyright (c) Meta Platforms, Inc. and
+  affiliates. https://react.dev
+
+* roughjs 4.6.6 — MIT, Copyright (c) 2019 Preet Shihn.
+  Used by the headless export worker to produce hand-drawn SVG paths
+  identical in spirit to the Excalidraw canvas. https://roughjs.com
+
+* @resvg/resvg-js 2.6.2 — MPL-2.0 (the package) with underlying resvg
+  (MPL-2.0) and tiny-skia (BSD-3-Clause). Used only in the export worker to
+  rasterize SVG to PNG. https://github.com/thx/resvg-js
+
+* ws 8.x — MIT, Copyright (c) 2011-2024 Einar Otto Stangvik and contributors.
+  WebSocket server / client transport for the live canvas and plugin.
+  https://github.com/websockets/ws
+
+* lz-string 1.5.0 — MIT, Copyright (c) 2013 Pieroxy.
+  Compresses/decompresses the Excalidraw Obsidian plugin's
+  ```compressed-json``` drawing blocks. http://pieroxy.net/blog/pages/lz-string/index.html
+
+* fontkit 3.x (build-time only) — MIT, Copyright (c) 2013-2024 Devon Govett.
+  Used by scripts/gen-font-metrics.mjs to measure glyph advances for the
+  deterministic text layout table in packages/core. Not shipped at runtime.
+
+Inspired-by / adapted code
+--------------------------
+
+* quangliz / obsidian-excalidraw-mcp style notes — the built-in "quangliz"
+  preset (packages/core/presets/quangliz.json) is an example style preset
+  inspired by the visual conventions documented for quangliz's Excalidraw
+  MCP notes. It contains no code from that project.
+
+* yctimlin/mcp_excalidraw — MIT. The Markdown/Excalidraw wrapper conventions in
+  packages/core/src/codec-obsidian.ts (frontmatter, "# Excalidraw Data" section
+  with "## Text Elements" block references and a "## Drawing" code block,
+  lz-string compressed-json encoding) are adapted from that project's
+  MIT-licensed Obsidian md codec. https://github.com/yctimlin/mcp_excalidraw
+
+Bundled fonts
+-------------
+
+The fonts in packages/export-worker/fonts (Excalifont, Virgil, Cascadia Code,
+Liberation Sans) are distributed under the SIL Open Font License, Version 1.1.
+See packages/export-worker/fonts/LICENSES.md for the full license text and
+per-font copyright notices. The same font families are also served to the
+browser UI from the bundled @excalidraw/excalidraw package.
+
+The browser UI loads them from the local origin only; no font, script, style
+or telemetry request is made to any third-party host at runtime.

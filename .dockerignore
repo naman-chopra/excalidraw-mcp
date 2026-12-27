@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.github
+coverage
+test/tmp
+*.log
+*.tsbuildinfo
+.DS_Store
+test
+docs
+deploy
+.excalidraw-mcp-test

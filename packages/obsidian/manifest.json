@@ -1,0 +1,10 @@
+{
+  "id": "excalidraw-mcp-sync",
+  "name": "Excalidraw MCP Sync",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Live sync between Excalidraw notes and an Excalidraw MCP daemon (outbound WebSocket, revision-guarded).",
+  "author": "krotagen",
+  "authorUrl": "https://github.com/",
+  "isDesktopOnly": false
+}

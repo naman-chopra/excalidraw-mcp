@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.excalidraw-mcp-test/
+coverage/
+*.log
+.DS_Store
+packages/obsidian/plugin-build/
+test/tmp/

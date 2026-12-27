@@ -1,0 +1,55 @@
+{
+  "$comment": "Copy to ~/.excalidraw-mcp/config.json (or ./config.json) and edit. Relative paths resolve against this file's directory. Precedence: defaults < this file < environment < CLI flags. Optional: uiDir (built browser UI dir) and export.workerPath (export worker bundle); both are auto-discovered from packages/*/dist when omitted. Run `excalidraw-mcp doctor` after editing.",
+
+  "host": "127.0.0.1",
+  "port": 7823,
+  "allowHttp": false,
+
+  "dataDir": "~/.excalidraw-mcp",
+
+  "tls": {
+    "cert": "~/.excalidraw-mcp/certs/cert.pem",
+    "key": "~/.excalidraw-mcp/certs/key.pem"
+  },
+
+  "workspaces": {
+    "default": {
+      "root": "~/Excalidraw",
+      "readOnly": false,
+      "quotaBytes": "100MB",
+      "maxDocs": 1000
+    }
+  },
+
+  "presetsDirs": ["~/.excalidraw-mcp/presets"],
+
+  "allowedHosts": [],
+  "allowedOrigins": [],
+
+  "limits": {
+    "maxBodyBytes": "4MB",
+    "maxSceneBytes": "2MB",
+    "maxElements": 5000,
+    "maxSessions": 128,
+    "sessionTtlMs": "30m",
+    "maxWsClients": 64,
+    "maxMessageBytes": "8MB"
+  },
+
+  "sync": {
+    "pluginAckTimeoutMs": "5s",
+    "leaseTtlMs": "30s",
+    "leaseGraceMs": "5s",
+    "pingIntervalMs": "30s"
+  },
+
+  "export": {
+    "timeoutMs": "20s",
+    "idleMs": "45s",
+    "scaleMax": 4,
+    "maxDimension": 16384,
+    "embedFonts": true
+  },
+
+  "logLevel": "info"
+}

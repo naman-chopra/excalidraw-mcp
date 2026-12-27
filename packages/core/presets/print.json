@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "name": "print",
+  "version": "1.0.0",
+  "title": "Print",
+  "description": "Crisp, straight-edged, sans-serif and monochrome-friendly. Suited to documentation and printing.",
+  "canvas": { "background": "#ffffff", "theme": "light", "gridSize": null },
+  "typography": {
+    "fontFamily": 2,
+    "fontSize": 16,
+    "titleFontFamily": 2,
+    "titleFontSize": 24,
+    "edgeLabelFontSize": 13,
+    "textAlign": "center",
+    "verticalAlign": "middle",
+    "lineHeight": 1.25
+  },
+  "shape": {
+    "strokeColor": "#111111",
+    "backgroundColor": "#ffffff",
+    "fillStyle": "solid",
+    "strokeWidth": 1,
+    "strokeStyle": "solid",
+    "roughness": 0,
+    "roundness": { "type": 3, "value": 12 },
+    "opacity": 100,
+    "textColor": "#111111",
+    "padding": { "x": 18, "y": 10 },
+    "minWidth": 104,
+    "minHeight": 44,
+    "shapes": {
+      "round": { "roundness": { "type": 3, "value": 12 } },
+      "ellipse": { "roundness": null },
+      "diamond": { "roundness": null },
+      "frame": { "strokeStyle": "dashed", "backgroundColor": "transparent" }
+    }
+  },
+  "edge": {
+    "strokeColor": "#111111",
+    "backgroundColor": "transparent",
+    "fillStyle": "solid",
+    "strokeWidth": 1,
+    "strokeStyle": "solid",
+    "roughness": 0,
+    "roundness": null,
+    "startArrowhead": null,
+    "endArrowhead": "arrow",
+    "opacity": 100,
+    "label": { "fontFamily": 2, "fontSize": 13, "color": "#111111" },
+    "kinds": {
+      "arrow": {},
+      "line": { "endArrowhead": null },
+      "dashed": { "strokeStyle": "dashed" },
+      "dotted": { "strokeStyle": "dotted" },
+      "bi": { "startArrowhead": "arrow", "endArrowhead": "arrow" },
+      "elbow": {}
+    }
+  },
+  "heading": { "fontFamily": 2, "fontSize": 24, "color": "#111111" },
+  "defaultTone": "neutral",
+  "tones": {
+    "neutral": { "fill": "#ffffff", "stroke": "#111111", "text": "#111111" },
+    "primary": { "fill": "#e8eef7", "stroke": "#1f3a5f", "text": "#12233b" },
+    "accent": { "fill": "#fdeee0", "stroke": "#8a3b0b", "text": "#5c2707" },
+    "success": { "fill": "#e6f2e8", "stroke": "#1d5c2a", "text": "#123d1b" },
+    "warn": { "fill": "#fbf3d9", "stroke": "#7a5a0b", "text": "#523c07" },
+    "danger": { "fill": "#fbe7e7", "stroke": "#8f1f1f", "text": "#601414" },
+    "info": { "fill": "#e4f2f5", "stroke": "#0b5a68", "text": "#073c46" },
+    "violet": { "fill": "#efeaf7", "stroke": "#4b2e86", "text": "#321e5a" },
+    "muted": { "fill": "#f2f2f2", "stroke": "#666666", "text": "#333333" }
+  },
+  "layout": { "direction": "TB", "rankGap": 80, "nodeGap": 40, "padding": 32, "titleGap": 24 }
+}

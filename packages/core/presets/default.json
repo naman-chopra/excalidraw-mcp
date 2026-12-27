@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "name": "default",
+  "version": "1.0.0",
+  "title": "Default",
+  "description": "Clean hand-drawn cards with a blue-first accent palette. Good general-purpose default.",
+  "canvas": { "background": "#ffffff", "theme": "light", "gridSize": null },
+  "typography": {
+    "fontFamily": 5,
+    "fontSize": 20,
+    "titleFontFamily": 5,
+    "titleFontSize": 30,
+    "edgeLabelFontSize": 15,
+    "textAlign": "center",
+    "verticalAlign": "middle",
+    "lineHeight": 1.25
+  },
+  "shape": {
+    "strokeColor": "#1e1e1e",
+    "backgroundColor": "#ffffff",
+    "fillStyle": "solid",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "roughness": 1,
+    "roundness": { "type": 3 },
+    "opacity": 100,
+    "textColor": "#1e1e1e",
+    "padding": { "x": 24, "y": 14 },
+    "minWidth": 120,
+    "minHeight": 56,
+    "shapes": {
+      "round": { "roundness": { "type": 3 } },
+      "ellipse": { "roundness": null },
+      "diamond": { "roundness": { "type": 2 } },
+      "frame": { "roughness": 0, "strokeStyle": "dashed", "backgroundColor": "transparent" }
+    }
+  },
+  "edge": {
+    "strokeColor": "#1e1e1e",
+    "backgroundColor": "transparent",
+    "fillStyle": "solid",
+    "strokeWidth": 2,
+    "strokeStyle": "solid",
+    "roughness": 1,
+    "roundness": { "type": 2 },
+    "startArrowhead": null,
+    "endArrowhead": "arrow",
+    "opacity": 100,
+    "label": { "fontFamily": 5, "fontSize": 15, "color": "#1e1e1e" },
+    "kinds": {
+      "arrow": {},
+      "line": { "endArrowhead": null },
+      "dashed": { "strokeStyle": "dashed" },
+      "dotted": { "strokeStyle": "dotted" },
+      "bi": { "startArrowhead": "arrow", "endArrowhead": "arrow" },
+      "elbow": {}
+    }
+  },
+  "heading": { "fontFamily": 5, "fontSize": 30, "color": "#1e1e1e" },
+  "defaultTone": "neutral",
+  "tones": {
+    "neutral": { "fill": "#ffffff", "stroke": "#1e1e1e", "text": "#1e1e1e" },
+    "primary": { "fill": "#e7f0ff", "stroke": "#1f5fd6", "text": "#163a86" },
+    "accent": { "fill": "#fff1e6", "stroke": "#d9480f", "text": "#8a2c06" },
+    "success": { "fill": "#e6f7ed", "stroke": "#15803d", "text": "#14532d" },
+    "warn": { "fill": "#fff7db", "stroke": "#b7791f", "text": "#7a4d0b" },
+    "danger": { "fill": "#fdecec", "stroke": "#c92a2a", "text": "#7f1d1d" },
+    "info": { "fill": "#e6f6fb", "stroke": "#0b7285", "text": "#0b4f5c" },
+    "violet": { "fill": "#f1ecff", "stroke": "#6741d9", "text": "#3f2a8f" },
+    "muted": { "fill": "#f1f3f5", "stroke": "#868e96", "text": "#495057" }
+  },
+  "layout": { "direction": "LR", "rankGap": 120, "nodeGap": 56, "padding": 40, "titleGap": 28 }
+}

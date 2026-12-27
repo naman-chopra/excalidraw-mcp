@@ -1,0 +1,9 @@
+{
+  "name": "@excalidraw-mcp/obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": { "@excalidraw-mcp/core": "0.1.0" },
+  "devDependencies": { "obsidian": "^1.16.0" }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "excalidraw-mcp-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Shared HTTPS MCP daemon for Excalidraw: browser live canvas, Obsidian live notes, compact tools, headless exports.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:core": "node scripts/build.mjs core",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --import tsx --test \"packages/*/test/*.test.ts\" \"test/unit/*.test.ts\"",
+    "test:integration": "node --import tsx --test \"test/integration/*.test.ts\"",
+    "schema:size": "node --import tsx scripts/schema-size.ts",
+    "fonts:metrics": "node scripts/gen-font-metrics.mjs",
+    "cli": "node packages/daemon/dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/lz-string": "^1.5.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "typescript-eslint": "^8.77.0",
+    "fontkit": "^3.1.1",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3"
+  }
+}

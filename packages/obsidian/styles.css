@@ -1,0 +1,5 @@
+/* Excalidraw MCP Sync — status bar tweaks only; the plugin adds no panels. */
+.excalidraw-mcp-status {
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}

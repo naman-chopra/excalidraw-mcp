@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS LaunchAgent for excalidraw-mcp.
+  Install:
+    1. Replace YOUR_USER, /opt/homebrew/bin/node and WorkingDirectory below.
+       (`which node` shows your node path; use the absolute path, launchd has a minimal PATH.)
+    2. cp deploy/com.krotagen.excalidraw-mcp.plist ~/Library/LaunchAgents/
+    3. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.krotagen.excalidraw-mcp.plist
+    4. launchctl print gui/$(id -u)/com.krotagen.excalidraw-mcp
+  Reload after edits: launchctl bootout gui/$(id -u)/com.krotagen.excalidraw-mcp && launchctl bootstrap ...
+  Logs are JSON lines on stderr at ~/Library/Logs/excalidraw-mcp.err.log.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.krotagen.excalidraw-mcp</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/YOUR_USER/excalidraw-mcp/packages/daemon/dist/cli.js</string>
+    <string>serve</string>
+    <string>--config</string>
+    <string>/Users/YOUR_USER/.excalidraw-mcp/config.json</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/YOUR_USER/excalidraw-mcp</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/YOUR_USER</string>
+    <key>NODE_ENV</key>
+    <string>production</string>
+    <key>EXCALIDRAW_MCP_LOG_LEVEL</key>
+    <string>info</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/YOUR_USER/Library/Logs/excalidraw-mcp.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOUR_USER/Library/Logs/excalidraw-mcp.err.log</string>
+</dict>
+</plist>

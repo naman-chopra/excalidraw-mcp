@@ -1,0 +1,48 @@
+# systemd user unit for excalidraw-mcp.
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/excalidraw-mcp.service ~/.config/systemd/user/
+#   # edit WorkingDirectory, ExecStart and HOME below to match your checkout and user
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now excalidraw-mcp.service
+#   journalctl --user -u excalidraw-mcp.service -f
+#   loginctl enable-linger "$USER"   # optional: keep running after logout
+#
+# For a system-wide service use a dedicated unprivileged user, place this in
+# /etc/systemd/system/excalidraw-mcp.service, add User=/Group= and remove --user.
+
+[Unit]
+Description=Excalidraw MCP daemon (shared HTTPS MCP + live sync)
+Documentation=https://github.com/krotagen/excalidraw-mcp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/excalidraw-mcp
+Environment=HOME=%h
+Environment=NODE_ENV=production
+# Optional overrides (config.json in ~/.excalidraw-mcp is found automatically):
+# Environment=EXCALIDRAW_MCP_CONFIG=%h/.excalidraw-mcp/config.json
+# Environment=EXCALIDRAW_MCP_DATA_DIR=%h/.excalidraw-mcp
+# Environment=EXCALIDRAW_MCP_LOG_LEVEL=info
+ExecStart=/usr/bin/env node packages/daemon/dist/cli.js serve
+Restart=on-failure
+RestartSec=2
+# The daemon writes only to the data dir and configured workspace roots.
+# Uncomment and adjust to harden a system-wide install:
+# NoNewPrivileges=true
+# PrivateTmp=true
+# ProtectSystem=strict
+# ProtectHome=read-only
+# ReadWritePaths=%h/.excalidraw-mcp %h/Excalidraw
+# ProtectKernelTunables=true
+# ProtectControlGroups=true
+# RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# MemoryMax=768M
+# LimitNOFILE=4096
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target
