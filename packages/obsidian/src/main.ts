@@ -21,6 +21,7 @@ import {
   type Target,
   type WireScene,
 } from '@excalidraw-mcp/core';
+import { ensureVaultFile } from './vault-open.ts';
 
 interface ExcalidrawMcpSettings {
   serverUrl: string;
@@ -270,16 +271,52 @@ export default class ExcalidrawMcpPlugin extends Plugin {
     return scene ? toWireScene(scene) : null;
   }
 
+  private renderNoteMarkdown(scene: WireScene): string {
+    return wrapSceneAsObsidianMd(normalizeScene({ type: 'excalidraw', version: 2, ...scene }) as ExcalScene, { compressed: true });
+  }
+
+  /**
+   * Resolve the vault TFile for notePath, creating it only when it truly does
+   * not exist. Handles the daemon-writes-file-then-plugin-open race where the
+   * file is on disk (adapter.exists) but not yet in Obsidian's vault cache.
+   */
+  private async ensureNoteFile(notePath: string, content: string): Promise<{ file: TFile; created: boolean; waitedMs: number }> {
+    return ensureVaultFile<TFile>(
+      {
+        getFile: (p) => {
+          const f = this.app.vault.getAbstractFileByPath(p);
+          return f instanceof TFile ? f : null;
+        },
+        adapterExists: async (p) => {
+          const adapter = this.app.vault.adapter;
+          if (!adapter || typeof adapter.exists !== 'function') return false;
+          try {
+            return await adapter.exists(p);
+          } catch {
+            return false;
+          }
+        },
+        create: async (p, text) => {
+          const folder = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+          if (folder) await this.ensureFolder(folder);
+          const created = await this.app.vault.create(p, text);
+          return created instanceof TFile ? created : null;
+        },
+        sleep: (ms) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)),
+        now: () => Date.now(),
+      },
+      notePath,
+      { content, timeoutMs: 2000, intervalMs: 50 },
+    );
+  }
+
   private async writeNoteScene(notePath: string, scene: WireScene): Promise<void> {
-    const md = wrapSceneAsObsidianMd(normalizeScene({ type: 'excalidraw', version: 2, ...scene }) as ExcalScene, { compressed: true });
-    this.ignoreWriteUntil.set(notePath, Date.now() + 2500);
-    const existing = this.app.vault.getAbstractFileByPath(notePath);
-    if (existing instanceof TFile) {
-      await this.app.vault.modify(existing, md);
-    } else {
-      const folder = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
-      if (folder) await this.ensureFolder(folder);
-      await this.app.vault.create(notePath, md);
+    const md = this.renderNoteMarkdown(scene);
+    this.ignoreWriteUntil.set(notePath, Date.now() + 3500);
+    const ensured = await this.ensureNoteFile(notePath, md);
+    this.ignoreWriteUntil.set(notePath, Date.now() + 3500);
+    if (!ensured.created) {
+      await this.app.vault.modify(ensured.file, md);
     }
   }
 
@@ -900,14 +937,15 @@ export default class ExcalidrawMcpPlugin extends Plugin {
     }
     const notePath = this.notePathForDoc(msg.doc);
     try {
-      let file = this.app.vault.getAbstractFileByPath(notePath);
-      if (!(file instanceof TFile)) {
-        await this.writeNoteScene(notePath, toWireScene(msg.scene));
-        file = this.app.vault.getAbstractFileByPath(notePath);
+      const md = this.renderNoteMarkdown(toWireScene(msg.scene));
+      this.ignoreWriteUntil.set(notePath, Date.now() + 3500);
+      const ensured = await this.ensureNoteFile(notePath, md);
+      this.ignoreWriteUntil.set(notePath, Date.now() + 3500);
+      if (!ensured.created && ensured.waitedMs > 0) {
+        console.debug(`[excalidraw-mcp] waited ${ensured.waitedMs}ms for vault to index ${notePath}`);
       }
-      if (!(file instanceof TFile)) throw new Error('note was not created');
       const leaf = this.app.workspace.getLeaf(true);
-      await leaf.openFile(file, { active: true });
+      await leaf.openFile(ensured.file, { active: true });
       this.send({ type: 'open-result', reqId: msg.reqId, ok: true });
     } catch (err) {
       this.send({ type: 'open-result', reqId: msg.reqId, ok: false, error: (err instanceof Error ? err.message : String(err)).slice(0, 200) });
