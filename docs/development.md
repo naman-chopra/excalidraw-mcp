@@ -66,6 +66,8 @@ Build a single target with `node scripts/build.mjs core` (or `daemon`, `worker`,
 - **Unit** (`npm run test:unit`): `packages/core/test/core.test.ts` (scene model, diagram builder, layout, patch, codecs, summary), `packages/export-worker/test/render.test.ts` (SVG/PNG renderer, font embedding, clamping, warnings), `test/unit/protocol-config.test.ts` (config layering/validation, token store, WS protocol frames, log redaction, Obsidian codec).
 - **Integration** (`npm run test:integration`):
   - `http-mcp.test.ts` — headers/Host/Origin/CORS, auth/ACL/scopes/REST, MCP session semantics + tools/list budget + SSE + DELETE, all tools end-to-end across presets and targets, workspace path safety, limits, aborted requests.
+  - `capabilities.test.ts` — Mermaid, raw authoring/editing, snapshots, import/merge/PNG embedScene, export options/scope/dark/CJK, scene query/layout/describe/selection, viewport WS round-trip, and Obsidian `app://obsidian.md` Origin acceptance + `allowedOrigins` canonicalization.
+Unit suites also include `packages/core/test/capabilities.test.ts` (Mermaid/raw/cleanup/query/layout/scene-ops/dark), `packages/export-worker/test/fidelity.test.ts` (frame clipping, curved arrows, embeds, rich text/LaTeX, CJK fallback, dark, image crop), and `test/unit/origin.test.ts` (Origin canonicalization).
   - `ws-sync.test.ts` — WS auth tickets/bearer/limits, browser update/ack/conflict/force/broadcast/external reload, writer leases (busy/force/release/disconnect/expiry), Obsidian plugin apply/ack fallback/timeout, plugin updates and `open`.
   - `export-pool.test.ts` — lazy spawn, single concurrency, worker errors, timeout kill + respawn, aborts, idle exit, disposal.
   - `tls-cli.test.ts` — cert generation/inspection, HTTPS + WSS server, TLS 1.1 rejection, CLI init/token/workspace/cert/doctor, `serve` bootstrap token + graceful shutdown.
@@ -113,7 +115,7 @@ The plugin is intentionally thin: validation, normalization, codecs and protocol
 
 ## Schema size budget
 
-`npm run schema:size` prints the byte size of the `tools/list` payload and fails if it exceeds 4096 bytes. Keep tool descriptions terse; put details in docs and error messages instead of schemas. Current: ~3.9 KB.
+`npm run schema:size` prints the byte size of the `tools/list` payload and fails if it exceeds 4096 bytes. Keep tool descriptions terse; put details in docs and error messages instead of schemas. Current: 4,089 bytes.
 
 ## Conventions
 

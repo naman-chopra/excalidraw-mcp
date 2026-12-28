@@ -2,13 +2,13 @@
 
 A shared, self-hosted **Excalidraw MCP server** for many AI harnesses at once.
 
-One small HTTPS daemon on your machine (or LAN/VPN) exposes **five compact MCP tools** over Streamable HTTP. Diagrams are real `.excalidraw` / `.excalidraw.md` files in your own folders — you can edit them in the live browser canvas or in Obsidian's Excalidraw plugin, from any harness, and export SVG/PNG/markdown headlessly without a browser.
+One small HTTPS daemon on your machine (or LAN/VPN) exposes **five compact MCP tools** over Streamable HTTP. Diagrams are real `.excalidraw` / `.excalidraw.md` files in your own folders — build them from nodes/edges or Mermaid flowcharts, edit raw elements and geometry, inspect/search/layout-check them, drive live selection/viewport in a browser canvas or Obsidian Excalidraw note, and export editable PNG, SVG, JSON or Markdown headlessly without a browser.
 
 - **Shared & pooled**: one process, one port (default `https://127.0.0.1:7823`), many MCP clients; stdio-only hosts connect through a tiny `stdio` bridge.
 - **Five tools**: `diagram`, `patch`, `scene`, `export`, `open` (tools/list is under 4 KB).
 - **Live two-way sync**: a browser canvas and/or the Obsidian plugin connect over a separate authenticated WebSocket; edits from MCP, canvas and vault stay in sync with revision checks and a writer lease (never silent last-write-wins).
-- **Canonical files**: the `.excalidraw` and `.excalidraw.md` files are the source of truth. Unknown element props and `customData` are preserved byte-for-byte through edits.
-- **No Chromium, no Playwright**: a lazily spawned Node worker renders SVG (pure TypeScript + roughjs) and PNG (resvg) with bundled fonts, then exits after being idle.
+- **Canonical files & formats**: `.excalidraw`, `.excalidraw.md` and `.json` scenes are first-class; unknown element props and `customData` are preserved; import/merge supports excalidraw JSON/Markdown and embedded-scene PNG, and PNG `embedScene` writes editable PNGs back out. Workspace-scoped named snapshots make bulk edits recoverable.
+- **No Chromium, no Playwright**: a lazily spawned Node worker renders SVG (pure TypeScript + roughjs) and PNG (resvg) with bundled fonts, then exits after being idle. It clips frames, curves arrows, renders rich-text/LaTeX as readable text, crops images, handles dark mode and falls back to system fonts for non-Latin text with an explicit determinism warning.
 - **Boring ops**: scrypt-hashed bearer tokens with read/write/admin scopes, loopback by default, TLS 1.2+, strict Host/Origin checks, path-escape-proof workspaces, structured JSON logs, a `doctor` command and a single static binary-like bundle.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit, [docs/tools.md](docs/tools.md) for the MCP tool reference, [docs/presets.md](docs/presets.md) for styling, [docs/deploy.md](docs/deploy.md) for running it as a service, and [docs/development.md](docs/development.md) for building and testing.
@@ -40,7 +40,7 @@ node packages/daemon/dist/cli.js token create --name laptop --scopes read,write
 #    Auth:  Authorization: Bearer exm_...   (or ?token= where your client cannot set headers)
 ```
 
-The self-signed certificate is for the local machine; either trust it in your OS/browser store or use a locally-trusted certificate from `mkcert`/`step-ca` (put it at `~/.excalidraw-mcp/certs/{cert,key}.pem` or pass `tls.cert`/`tls.key`). For a quick loopback-only development run without any certificate, `serve --http` allows plain HTTP on `127.0.0.1`. If `openssl` was not available during `init`, run `node packages/daemon/dist/cli.js cert` to create the certificate, or start once with `serve --http`.
+The self-signed certificate is for local clients that trust it explicitly (e.g. Node with `NODE_EXTRA_CA_CERTS`); browsers and especially the **Obsidian plugin (Electron)** reject a self-signed leaf certificate. For Obsidian, use a locally-trusted CA certificate from `mkcert`/`step-ca`/your internal CA (put it at `~/.excalidraw-mcp/certs/{cert,key}.pem` or pass `tls.cert`/`tls.key`) and trust the CA root in the OS trust store; `NODE_EXTRA_CA_CERTS` only affects Node CLI/stdio clients, not Obsidian. For a quick loopback-only development run without any certificate, `serve --http` allows plain HTTP on `127.0.0.1`. If `openssl` was not available during `init`, run `node packages/daemon/dist/cli.js cert` to create the certificate, or start once with `serve --http`.
 
 Then open the live canvas at <https://127.0.0.1:7823/>, paste a token, and ask a harness something like:
 
@@ -56,15 +56,15 @@ Install the CLI globally if you prefer (`npm link` from the repo root gives you 
 
 | Tool | Purpose |
 |---|---|
-| `diagram` | Create or update a diagram from nodes + edges: layered auto-layout, preset styling, bound labels and arrows, groups, optional title. Modes `replace` / `append` / `create`. |
-| `patch` | Batch-edit an existing scene by id: `add`, `update`, `connect`, `remove` (cascading), `move`, `restyle`. |
-| `scene` | Inspect a document: `summary` (default, capped), `ids`, or `full` raw scene. |
-| `export` | Write `md` (`.excalidraw.md`), `svg` or `png` to a workspace-relative path; returns metadata only (never base64). |
-| `open` | Return a live browser URL and/or ask the connected Obsidian plugin to open the note. |
+| `diagram` | Create/update from nodes + edges or a Mermaid flowchart: layered auto-layout, presets, bound labels/arrows, groups, title, curved/elbow/anchored/waypoint edges, triangles/panels/frames. Modes `replace` / `append` / `create`. |
+| `patch` | Batch-edit: semantic `add`/`update`/`connect`/`remove`/`move`/`restyle`; raw upserts for any element type (`freedraw`, `image`, embeds/iframes, `customData`, props, bindings); cleanup `align`/`distribute`/`restack`/`duplicate`/`group`/`ungroup`/`lock`/`unlock`/`clear`; workspace snapshots (`snapshot`) and merge/replace `import`. |
+| `scene` | Inspect: `summary` (default capped), `ids`, `full`, `elements` (filter/search by text/type/group/frame/bbox/ids), `describe` (text description), `layout` (overlap/overflow/arrow/disconnected diagnostics), `selection` (live client selection). |
+| `export` | Write `md` (compressed or plain), `json` scene, `svg` or `png` to a workspace-relative path; `dark`, `ids` or `frameId` scoping, PNG `embedScene`, `systemFonts` fallback control; metadata only (never base64). |
+| `open` | Return a live browser URL and/or ask the connected Obsidian plugin to open the note; optional `view` (`fit`, `ids`, `zoom`, scroll) applies to live clients and reports acks. |
 
 All tools share `target` (`browser` default, `obsidian`, or `both`), `workspace` (default `"default"`) and `doc`. A `doc` is a workspace-relative name such as `architecture/auth-flow`; a trailing `.excalidraw` or `.excalidraw.md` is accepted and stripped.
 
-Full schemas, options and response shapes: **[docs/tools.md](docs/tools.md)**. The live tool definitions are also available from `tools/list` (3.9 KB total).
+Full schemas, options, design guidance and response shapes: **[docs/tools.md](docs/tools.md)**. The live tool definitions are also available from `tools/list` (4,089 bytes total).
 
 ### Where files live
 
@@ -143,6 +143,7 @@ Key settings:
 | Limits | body 4 MB, scene 2 MB, 5000 elements, 128 sessions / 30 min TTL, 64 WS clients, 8 MB WS message | Oversized input is rejected before parsing where possible. |
 | Sync | plugin ack timeout 5 s, lease 30 s (+5 s grace), WS ping 30 s | See [ARCHITECTURE.md](ARCHITECTURE.md#live-sync-and-conflicts). |
 | Export | timeout 20 s, idle exit 45 s, `scaleMax` 4, `maxDimension` 16384, `embedFonts` true | `export.workerPath` overrides worker discovery. |
+| Origins | own origin + `app://obsidian.md` | `allowedOrigins` adds extra browser/app origins (canonicalized; non-HTTP `scheme://host` supported). No wildcard CORS. |
 | Logging | `logLevel info`, JSON lines on stderr | Tokens, Authorization headers and passwords are redacted. |
 
 Environment variables: `EXCALIDRAW_MCP_CONFIG`, `EXCALIDRAW_MCP_DATA_DIR`, `EXCALIDRAW_MCP_HOST`, `EXCALIDRAW_MCP_PORT`, `EXCALIDRAW_MCP_TLS_CERT`, `EXCALIDRAW_MCP_TLS_KEY`, `EXCALIDRAW_MCP_UI_DIR`, `EXCALIDRAW_MCP_WORKER`, `EXCALIDRAW_MCP_MAX_BODY_BYTES`, `EXCALIDRAW_MCP_PRESETS_DIR`, `EXCALIDRAW_MCP_LOG_LEVEL`, plus `EXCALIDRAW_MCP_URL` / `EXCALIDRAW_MCP_TOKEN` for the `stdio` command.
@@ -195,7 +196,7 @@ The bridge forwards each line-delimited JSON-RPC message to `/mcp`, keeps the `M
 
 - **Loopback by default**, TLS 1.2+ enforced in-process; plain HTTP is refused on non-loopback binds.
 - **Bearer auth** on every route except `GET /healthz`; WS requires a single-use, short-lived ticket (`POST /api/ws-ticket`) or bearer header; tickets are bound to the token's scopes/workspaces.
-- **Strict Host and Origin validation**: only the server's own host/port, `localhost`, loopback and explicitly listed `allowedHosts`/`allowedOrigins` are accepted. No wildcard CORS — no CORS headers unless an origin is explicitly allowed, and then only for that exact origin.
+- **Strict Host and Origin validation**: only the server's own host/port, `localhost`, loopback, Obsidian's non-HTTP `app://obsidian.md` origin, and explicitly listed `allowedHosts`/`allowedOrigins` are accepted. Origins are canonicalized (`app://obsidian.md` is compared as protocol+host, not URL `"null"`); custom schemes in `allowedOrigins` are accepted as `scheme://host`. No wildcard CORS — no CORS headers unless an origin is explicitly allowed, and then only for that exact origin.
 - **Workspace jail**: doc names and export paths are validated against traversal, absolute paths, backslashes, NULs, hidden/Windows-reserved names, and symlinks are refused via `realpath` containment checks.
 - **Limits everywhere**: request bodies, scenes, element counts, sessions (LRU + TTL), WS clients, WS message size, hello timeout, frame flood budget, export timeout/kill, pixel limits.
 - **Browser UI**: strict CSP (`script-src 'self'`, no inline scripts), no third-party requests (fonts/locales self-hosted), token kept in session storage by default.
