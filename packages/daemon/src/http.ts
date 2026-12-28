@@ -196,22 +196,46 @@ export interface RequestHandler {
   handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void;
 }
 
+/** Obsidian (Electron) sends this non-HTTP Origin; it is always allowed for the plugin. */
+export const OBSIDIAN_ORIGIN = 'app://obsidian.md';
+
+/**
+ * Canonicalize an Origin header. `new URL('app://obsidian.md').origin` is
+ * `"null"` for non-special schemes, so compare `protocol//host` explicitly.
+ */
+export function canonicalOrigin(origin: string | undefined | null): string | null {
+  if (typeof origin !== 'string') return null;
+  const trimmed = origin.trim().replace(/\/+$/, '').toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed === 'null') return 'null';
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'ws:' || parsed.protocol === 'wss:') {
+    return parsed.origin.toLowerCase();
+  }
+  if (!parsed.protocol || !parsed.host) return null;
+  return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+}
+
 export function createHttpHandler(deps: HttpDeps): RequestHandler {
   const { config, log } = deps;
   const allowedHosts = buildAllowedHosts(config);
-  const extraOrigins = new Set((config.allowedOrigins ?? []).map((o) => o.replace(/\/$/, '').toLowerCase()));
+  const extraOrigins = new Set<string>([OBSIDIAN_ORIGIN]);
+  for (const raw of config.allowedOrigins ?? []) {
+    const canonical = canonicalOrigin(raw);
+    if (canonical) extraOrigins.add(canonical);
+  }
   const scheme = config.tls ? 'https' : 'http';
 
   function originAllowed(origin: string | undefined, hostHeader: string | undefined): { ok: boolean; cors: Record<string, string> } {
     if (!origin) return { ok: true, cors: {} };
-    let parsed: URL;
-    try {
-      parsed = new URL(origin);
-    } catch {
-      return { ok: false, cors: {} };
-    }
-    const norm = parsed.origin.toLowerCase();
-    const selfOrigin = `${scheme}://${(hostHeader ?? '').toLowerCase()}`;
+    const norm = canonicalOrigin(origin);
+    if (!norm) return { ok: false, cors: {} };
+    const selfOrigin = canonicalOrigin(`${scheme}://${hostHeader ?? ''}`);
     if (norm === selfOrigin) return { ok: true, cors: {} };
     if (extraOrigins.has(norm)) {
       return {
