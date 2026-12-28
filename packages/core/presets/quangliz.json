@@ -3,7 +3,7 @@
   "name": "quangliz",
   "version": "1.2.0",
   "title": "Quangliz-style",
-  "description": "Example user-style preset inspired by quangliz/obsidian-excalidraw-mcp notes: Excalifont, pastel yctimlin-style cards with matching colored strokes/text, sketchy black edges and arrows.",
+  "description": "Example user-style preset inspired by quangliz/obsidian-excalidraw-mcp notes: Excalifont, yctimlin-style colored card fills with black ink strokes/text, sketchy black edges and arrows.",
   "canvas": { "background": "#ffffff", "theme": "light", "gridSize": null },
   "typography": {
     "fontFamily": 5,
@@ -61,17 +61,17 @@
   "defaultTone": "neutral",
   "tones": {
     "neutral": { "fill": "#ffffff", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
-    "primary": { "fill": "#dbeafe", "stroke": "#2563eb", "text": "#2563eb", "edge": "#1e1e1e" },
-    "accent": { "fill": "#ede9fe", "stroke": "#7c3aed", "text": "#7c3aed", "edge": "#1e1e1e" },
-    "success": { "fill": "#dcfce7", "stroke": "#16a34a", "text": "#16a34a", "edge": "#1e1e1e" },
-    "warn": { "fill": "#fef3c7", "stroke": "#d97706", "text": "#d97706", "edge": "#1e1e1e" },
-    "danger": { "fill": "#fee2e2", "stroke": "#dc2626", "text": "#dc2626", "edge": "#1e1e1e" },
-    "info": { "fill": "#e0f2fe", "stroke": "#0284c7", "text": "#0284c7", "edge": "#1e1e1e" },
-    "violet": { "fill": "#f3e8ff", "stroke": "#9333ea", "text": "#9333ea", "edge": "#1e1e1e" },
-    "muted": { "fill": "#f1f5f9", "stroke": "#64748b", "text": "#64748b", "edge": "#1e1e1e" },
-    "pink": { "fill": "#fce7f3", "stroke": "#db2777", "text": "#db2777", "edge": "#1e1e1e" },
-    "lime": { "fill": "#ecfccb", "stroke": "#65a30d", "text": "#65a30d", "edge": "#1e1e1e" },
-    "panel": { "fill": "#eff6ff", "stroke": "#3b82f6", "text": "#1d4ed8", "edge": "#1e1e1e" }
+    "primary": { "fill": "#2563eb", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "accent": { "fill": "#7c3aed", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "success": { "fill": "#16a34a", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "warn": { "fill": "#d97706", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "danger": { "fill": "#dc2626", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "info": { "fill": "#0284c7", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "violet": { "fill": "#9333ea", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "muted": { "fill": "#64748b", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "pink": { "fill": "#db2777", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "lime": { "fill": "#65a30d", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" },
+    "panel": { "fill": "#3b82f6", "stroke": "#1e1e1e", "text": "#1e1e1e", "edge": "#1e1e1e" }
   },
   "layout": { "direction": "LR", "rankGap": 120, "nodeGap": 56, "padding": 40, "titleGap": 28 }
 }

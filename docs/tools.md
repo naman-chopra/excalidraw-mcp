@@ -76,7 +76,7 @@ Example — a pinned rounded host panel behind other nodes (use `panel`, not `fr
 }
 ```
 
-`tone: "panel"` supplies the `#eff6ff` fill, `#3b82f6` border and `#1d4ed8` label; `tone: "primary"` supplies the `#dbeafe` card with `#2563eb` border and text. Arrows and other connectors stay sketchy black ink.
+`tone: "panel"` supplies the `#3b82f6` panel fill with black border and label; `tone: "primary"` supplies the `#2563eb` card with black border and text. Arrows and other connectors stay sketchy black ink.
 
 **Response**
 

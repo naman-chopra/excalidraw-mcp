@@ -327,7 +327,7 @@ test('SVG: quangliz panel exports as a rounded, filled, solid container behind i
   const svg = renderSceneToSvg(res.scene, { embedFonts: false }).svg;
   assert.ok(svg.includes('fill="#eff6ff"'), 'panel fill rendered');
   assert.ok(svg.includes('stroke="#3b82f6"'), 'panel stroke rendered');
-  assert.ok(svg.includes('fill="#dbeafe"'), 'vision tone fill rendered');
+  assert.ok(svg.includes('fill="#2563eb"'), 'vision tone fill rendered');
   // No label mask box in the exported panel/edge scene (only the canvas rect).
   assert.equal((svg.match(/<rect\b/g) ?? []).length, 1);
   const panelPaths = (svg.match(/<path /g) ?? []).length;
