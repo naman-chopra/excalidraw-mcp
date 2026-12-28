@@ -38,6 +38,7 @@
 
   "sync": {
     "pluginAckTimeoutMs": "5s",
+    "openTimeoutMs": "10s",
     "leaseTtlMs": "30s",
     "leaseGraceMs": "5s",
     "pingIntervalMs": "30s"

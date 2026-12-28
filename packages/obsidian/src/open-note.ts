@@ -26,6 +26,7 @@ export interface OpenNoteLeafLike<TFile = unknown> {
 
 export interface OpenNoteWorkspaceLike<TLeaf extends OpenNoteLeafLike<TFile>, TFile> {
   getLeavesOfType(viewType: string): TLeaf[];
+  iterateAllLeaves?(callback: (leaf: TLeaf) => void): void;
   setActiveLeaf(leaf: TLeaf, params?: { focus?: boolean }): void;
   revealLeaf?(leaf: TLeaf): Promise<void>;
   getLeaf(newLeaf: boolean): TLeaf;
@@ -60,14 +61,23 @@ function leafViewType<TFile>(leaf: OpenNoteLeafLike<TFile>): string | undefined 
 }
 
 function leafMatchesNote<TFile>(leaf: OpenNoteLeafLike<TFile>, notePath: string): boolean {
-  const filePath = leaf.view?.file?.path;
-  if (typeof filePath === 'string' && filePath === notePath) return true;
+  let stateType: string | undefined;
+  let stateFile: unknown;
   try {
     const vs = leaf.getViewState?.();
-    const vsFile = vs?.state?.file;
-    if (vs?.type === 'excalidraw' && typeof vsFile === 'string' && vsFile === notePath) return true;
+    stateType = vs?.type;
+    stateFile = vs?.state?.file;
   } catch {
     /* ignore */
+  }
+  // Deferred or loaded Excalidraw leaf: viewState already carries type + file.
+  if (stateType === 'excalidraw' && typeof stateFile === 'string' && stateFile === notePath) return true;
+  const filePath = leaf.view?.file?.path;
+  if (typeof filePath === 'string' && filePath === notePath) {
+    const viewType = leaf.view?.getViewType?.();
+    // Reuse only if this leaf is (or is transitioning to) an Excalidraw view;
+    // never treat a plain Markdown view of the same note as an Excalidraw leaf.
+    if (viewType === 'excalidraw' || stateType === 'excalidraw') return true;
   }
   return false;
 }
@@ -81,8 +91,29 @@ export async function openNoteInExcalidraw<TLeaf extends OpenNoteLeafLike<TFile>
 ): Promise<OpenNoteResult<TLeaf>> {
   const { workspace, file, notePath, hasExcalidrawPlugin } = opts;
 
-  // Reuse/focus an already-open Excalidraw leaf for this note.
-  for (const leaf of workspace.getLeavesOfType('excalidraw')) {
+  // Reuse/focus an already-open Excalidraw leaf for this note. Check both
+  // getLeavesOfType (loaded views) and all leaves (deferred views may not be
+  // reported by getLeavesOfType until initialized).
+  const candidates: TLeaf[] = [];
+  const seen = new Set<TLeaf>();
+  const addCandidate = (leaf: TLeaf | null | undefined) => {
+    if (!leaf || seen.has(leaf)) return;
+    seen.add(leaf);
+    candidates.push(leaf);
+  };
+  try {
+    for (const leaf of workspace.getLeavesOfType('excalidraw')) addCandidate(leaf);
+  } catch {
+    /* ignore cache lookup failure */
+  }
+  if (workspace.iterateAllLeaves) {
+    try {
+      workspace.iterateAllLeaves((leaf) => addCandidate(leaf));
+    } catch {
+      /* ignore workspace scan failure */
+    }
+  }
+  for (const leaf of candidates) {
     if (!leafMatchesNote(leaf, notePath)) continue;
     workspace.setActiveLeaf(leaf, { focus: true });
     if (workspace.revealLeaf) {

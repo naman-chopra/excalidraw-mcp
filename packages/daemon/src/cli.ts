@@ -379,7 +379,7 @@ async function cmdInit(args: ParsedArgs): Promise<number> {
     },
     presetsDirs: [],
     limits: { maxBodyBytes: '4MB', maxSceneBytes: '2MB', maxElements: 5000, maxSessions: 128, sessionTtlMs: '30m' },
-    sync: { pluginAckTimeoutMs: '5s', leaseTtlMs: '30s', leaseGraceMs: '5s' },
+    sync: { pluginAckTimeoutMs: '5s', openTimeoutMs: '10s', leaseTtlMs: '30s', leaseGraceMs: '5s' },
     export: { timeoutMs: '20s', idleMs: '45s', scaleMax: 4, maxDimension: 16384, embedFonts: true },
     logLevel: 'info',
   };

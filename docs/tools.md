@@ -231,7 +231,7 @@ Get a live link / ask Obsidian to open the drawing, optionally focusing selectio
 | `target` | Result |
 |---|---|
 | `browser` | Returns `url` (`https://HOST:PORT/#ws=<ws>&doc=<doc>&target=browser`), `rev`, `etag`. If the doc doesn't exist and token has `write`, an empty drawing is created (`created: true`). |
-| `obsidian` | Asks a connected plugin mapped to the workspace (prefers plugin subscribed to this doc, then workspace, then any) to open/create the note in an Excalidraw leaf. Returns `obsidian: { opened: true }` on confirmation; `opened:false` with `reason` (`no-plugin`, `timeout`, `workspace-mismatch`, `invalid-doc`, etc.) and `hint`. |
+| `obsidian` | Asks a connected plugin mapped to the workspace (prefers plugin subscribed to this doc, then workspace, then any) to open/create the note in an Excalidraw leaf. The plugin reuses/focuses an existing Excalidraw leaf for the same note when present, otherwise opens the note in the Excalidraw view (`type:"excalidraw", state:{file}`, falling back to a standard note view only if the Excalidraw plugin is unavailable or that fails), then ensures the doc is subscribed for live updates. Returns `obsidian: { opened: true }` on confirmation; `opened:false` with `reason` (`no-plugin`, `timeout`, `workspace-mismatch`, `invalid-doc`, etc.) and `hint`. The daemon waits up to `sync.openTimeoutMs` (default 10 s, capped at 15 s) for cold view opening to finish. |
 | `both` | Browser URL plus Obsidian open request. |
 
 Optional `view` object applies to live clients subscribed to the document (matching `target`: browser clients for `browser`, plugin for `obsidian`, both for `both`):

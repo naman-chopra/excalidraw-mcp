@@ -66,18 +66,25 @@ class FakeLeaf implements OpenNoteLeafLike<FakeFile> {
 class FakeWorkspace implements OpenNoteWorkspaceLike<FakeLeaf, FakeFile> {
   readonly excalidrawLeaves: FakeLeaf[];
   readonly newLeaf: FakeLeaf;
+  readonly allLeaves: FakeLeaf[];
   activeLeaf: FakeLeaf | null = null;
   activeFocus = false;
   readonly revealed: FakeLeaf[] = [];
   readonly getLeafCalls: boolean[] = [];
+  readonly iterateCalls: number = 0;
 
-  constructor(excalidrawLeaves: FakeLeaf[], newLeaf: FakeLeaf) {
+  constructor(excalidrawLeaves: FakeLeaf[], newLeaf: FakeLeaf, allLeaves: FakeLeaf[] = excalidrawLeaves) {
     this.excalidrawLeaves = excalidrawLeaves;
     this.newLeaf = newLeaf;
+    this.allLeaves = allLeaves;
   }
 
   getLeavesOfType(viewType: string): FakeLeaf[] {
     return viewType === 'excalidraw' ? this.excalidrawLeaves : [];
+  }
+
+  iterateAllLeaves(callback: (leaf: FakeLeaf) => void): void {
+    for (const leaf of this.allLeaves) callback(leaf);
   }
 
   setActiveLeaf(leaf: FakeLeaf, params?: { focus?: boolean }): void {
@@ -134,6 +141,44 @@ test('open-note: reuses deferred Excalidraw leaf matched via getViewState file p
   assert.equal(res.leaf, deferred);
   assert.equal(ws.activeLeaf, deferred);
   assert.equal(ws.getLeafCalls.length, 0);
+});
+
+test('open-note: finds deferred Excalidraw leaf via iterateAllLeaves even when getLeavesOfType omits it', async () => {
+  const notePath = 'deferred-hidden.excalidraw.md';
+  const deferred = new FakeLeaf({ stateOverride: { type: 'excalidraw', state: { file: notePath } } });
+  const newLeaf = new FakeLeaf();
+  const ws = new FakeWorkspace([], newLeaf, [deferred]);
+  const res = await openNoteInExcalidraw({
+    workspace: ws,
+    file: { path: notePath },
+    notePath,
+    hasExcalidrawPlugin: true,
+  });
+  assert.equal(res.mode, 'reused-excalidraw');
+  assert.equal(res.leaf, deferred);
+  assert.equal(ws.activeLeaf, deferred);
+  assert.equal(ws.activeFocus, true);
+  assert.equal(ws.getLeafCalls.length, 0);
+  assert.equal(newLeaf.setViewStateCalls.length, 0);
+});
+
+test('open-note: ignores a markdown leaf for the same note and opens a new Excalidraw leaf', async () => {
+  const notePath = 'Excalidraw/Markdown View.excalidraw.md';
+  const markdownLeaf = new FakeLeaf({ path: notePath, viewType: 'markdown' });
+  const newLeaf = new FakeLeaf();
+  const ws = new FakeWorkspace([], newLeaf, [markdownLeaf]);
+  const res = await openNoteInExcalidraw({
+    workspace: ws,
+    file: { path: notePath },
+    notePath,
+    hasExcalidrawPlugin: true,
+  });
+  assert.equal(res.mode, 'opened-excalidraw');
+  assert.equal(res.leaf, newLeaf);
+  assert.deepEqual(newLeaf.setViewStateCalls, [{ type: 'excalidraw', state: { file: notePath }, active: true }]);
+  assert.equal(ws.activeLeaf, newLeaf);
+  assert.equal(ws.revealed.includes(markdownLeaf), false);
+  assert.equal(markdownLeaf.setViewStateCalls.length, 0);
 });
 
 test('open-note: opens new leaf with type excalidraw + file state when Excalidraw plugin is available', async () => {

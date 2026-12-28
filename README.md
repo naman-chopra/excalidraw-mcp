@@ -97,7 +97,7 @@ Setup:
 
 1. In Obsidian: **Settings → Community plugins → Installed plugins → Install from folder** and pick `packages/obsidian/dist` (or copy it into `<vault>/.obsidian/plugins/excalidraw-mcp-sync/`). Enable it. The Excalidraw plugin must also be installed (it provides the `.excalidraw.md` view and automate API).
 2. In the plugin settings enter the server URL (`https://127.0.0.1:7823`), a token, workspace alias, and optionally a vault folder to restrict which notes it maps.
-3. Open an `.excalidraw.md` note and click the status bar / run **Connect to Excalidraw MCP server**. The active drawing subscribes to its document; when MCP writes to that doc, the server sends an `apply` message and waits for the plugin's `ack` (with readback). If no plugin is subscribed or it does not acknowledge within `sync.pluginAckTimeoutMs`, the daemon atomically writes the note itself and detaches the plugin for that doc until it resubscribes.
+3. Open an `.excalidraw.md` note and click the status bar / run **Connect to Excalidraw MCP server**. The active drawing subscribes to its document; when MCP writes to that doc, the server sends an `apply` message and waits for the plugin's `ack` (with readback). `open` requests open the note in the Excalidraw view (reusing an existing Excalidraw leaf for that note) and wait up to `sync.openTimeoutMs` (default 10 s) for a cold view to load. If no plugin is subscribed or it does not acknowledge an apply within `sync.pluginAckTimeoutMs`, the daemon atomically writes the note itself and detaches the plugin for that doc until it resubscribes.
 4. Drawing in Obsidian sends a revision-checked `update`; the server adopts it and broadcasts to the browser.
 
 The Obsidian plugin is optional — everything works with only the browser or no live UI at all.
@@ -141,7 +141,7 @@ Key settings:
 | Network | `host 127.0.0.1`, `port 7823` | TLS is required unless `allowHttp` + loopback (`--http` for dev). Plain HTTP on a non-loopback host is refused at startup. |
 | Workspaces | `default → ~/Excalidraw` | Each gets `root`, `readOnly`, `quotaBytes`, `maxDocs`. Aliases are `[a-zA-Z0-9_-]{1,32}`. |
 | Limits | body 4 MB, scene 2 MB, 5000 elements, 128 sessions / 30 min TTL, 64 WS clients, 8 MB WS message | Oversized input is rejected before parsing where possible. |
-| Sync | plugin ack timeout 5 s, lease 30 s (+5 s grace), WS ping 30 s | See [ARCHITECTURE.md](ARCHITECTURE.md#live-sync-and-conflicts). |
+| Sync | plugin ack timeout 5 s, open timeout 10 s (max 15 s), lease 30 s (+5 s grace), WS ping 30 s | `sync.openTimeoutMs` controls how long `open` waits for a cold Obsidian/Excalidraw view to open. See [ARCHITECTURE.md](ARCHITECTURE.md#live-sync-and-conflicts). |
 | Export | timeout 20 s, idle exit 45 s, `scaleMax` 4, `maxDimension` 16384, `embedFonts` true | `export.workerPath` overrides worker discovery. |
 | Origins | own origin + `app://obsidian.md` | `allowedOrigins` adds extra browser/app origins (canonicalized; non-HTTP `scheme://host` supported). No wildcard CORS. |
 | Logging | `logLevel info`, JSON lines on stderr | Tokens, Authorization headers and passwords are redacted. |

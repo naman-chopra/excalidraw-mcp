@@ -959,11 +959,14 @@ export class DocManager {
     if (!plugin) plugin = [...this.plugins.values()][0];
     if (!plugin) return { opened: false, error: 'no-plugin', session };
     const reqId = `open-${fnv1a(`${Date.now()}-${Math.random()}-${session.key}`).toString(36)}`;
+    // Opening a cold Excalidraw view can take several seconds; use the dedicated
+    // open timeout (default 10s, capped at 15s) instead of the short ack timeout.
+    const openTimeoutMs = Math.max(50, Math.min(15_000, this.config.sync.openTimeoutMs ?? 10_000));
     const waitPromise = new Promise<{ ok: boolean; error?: string }>((resolve) => {
       const timer = setTimeout(() => {
         this.pendingOpens.delete(reqId);
         resolve({ ok: false, error: 'timeout' });
-      }, Math.min(3000, this.config.sync.pluginAckTimeoutMs));
+      }, openTimeoutMs);
       timer.unref?.();
       this.pendingOpens.set(reqId, { resolve, timer });
     });

@@ -19,6 +19,8 @@ export interface TlsConfig {
 export interface SyncConfig {
   /** How long to wait for the Obsidian plugin to apply an update before falling back to an atomic file write. */
   pluginAckTimeoutMs: number;
+  /** How long `open` waits for the Obsidian plugin to finish opening a note (cold view load); max 15000 ms. */
+  openTimeoutMs: number;
   /** Default browser/plugin writer lease TTL. */
   leaseTtlMs: number;
   /** Extra grace after lease expiry before another writer may take over. */
@@ -95,7 +97,7 @@ export function defaultConfig(): ServerConfig {
       maxWsClients: 64,
       maxMessageBytes: 8 * MIB,
     },
-    sync: { pluginAckTimeoutMs: 5000, leaseTtlMs: 30_000, leaseGraceMs: 5000, pingIntervalMs: 30_000 },
+    sync: { pluginAckTimeoutMs: 5000, openTimeoutMs: 10_000, leaseTtlMs: 30_000, leaseGraceMs: 5000, pingIntervalMs: 30_000 },
     export: { timeoutMs: 20_000, idleMs: 45_000, scaleMax: 4, maxDimension: 16_384, embedFonts: true },
     logLevel: 'info',
   };
@@ -308,6 +310,10 @@ export function loadConfig(opts: LoadConfigOptions = {}): ServerConfig {
   const sync = raw.sync ?? {};
   if (typeof sync !== 'object' || Array.isArray(sync)) throw new ConfigError('config.sync must be an object');
   if (sync.pluginAckTimeoutMs !== undefined) cfg.sync.pluginAckTimeoutMs = parseDuration(sync.pluginAckTimeoutMs, 'sync.pluginAckTimeoutMs')!;
+  if (sync.openTimeoutMs !== undefined) cfg.sync.openTimeoutMs = parseDuration(sync.openTimeoutMs, 'sync.openTimeoutMs')!;
+  if (!Number.isFinite(cfg.sync.openTimeoutMs) || cfg.sync.openTimeoutMs <= 0) {
+    throw new ConfigError('sync.openTimeoutMs must be a positive duration');
+  }
   if (sync.leaseTtlMs !== undefined) cfg.sync.leaseTtlMs = parseDuration(sync.leaseTtlMs, 'sync.leaseTtlMs')!;
   if (sync.leaseGraceMs !== undefined) cfg.sync.leaseGraceMs = parseDuration(sync.leaseGraceMs, 'sync.leaseGraceMs')!;
   if (sync.pingIntervalMs !== undefined) cfg.sync.pingIntervalMs = parseDuration(sync.pingIntervalMs, 'sync.pingIntervalMs')!;

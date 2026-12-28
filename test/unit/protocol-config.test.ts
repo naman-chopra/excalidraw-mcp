@@ -59,6 +59,7 @@ test('config: defaults and loadConfig layering (file -> env -> CLI)', async () =
     assert.equal(d.limits.maxWsClients, 64);
     assert.equal(d.limits.maxMessageBytes, 8 * 1024 * 1024);
     assert.equal(d.sync.pluginAckTimeoutMs, 5000);
+    assert.equal(d.sync.openTimeoutMs, 10_000);
     assert.equal(d.sync.leaseTtlMs, 30_000);
     assert.equal(d.sync.leaseGraceMs, 5000);
     assert.equal(d.sync.pingIntervalMs, 30_000);
@@ -96,7 +97,7 @@ test('config: defaults and loadConfig layering (file -> env -> CLI)', async () =
           maxWsClients: 9,
           maxMessageBytes: '2MB',
         },
-        sync: { pluginAckTimeoutMs: '2s', leaseTtlMs: '15s', leaseGraceMs: '1s', pingIntervalMs: '20s' },
+        sync: { pluginAckTimeoutMs: '2s', openTimeoutMs: '12s', leaseTtlMs: '15s', leaseGraceMs: '1s', pingIntervalMs: '20s' },
         export: { workerPath: './worker.js', timeoutMs: '5s', idleMs: '10s', scaleMax: 2, maxDimension: 4096, embedFonts: false },
         logLevel: 'debug',
       }),
@@ -125,6 +126,7 @@ test('config: defaults and loadConfig layering (file -> env -> CLI)', async () =
     assert.equal(cfg.limits.maxWsClients, 9);
     assert.equal(cfg.limits.maxMessageBytes, 2 * 1024 * 1024);
     assert.equal(cfg.sync.pluginAckTimeoutMs, 2000);
+    assert.equal(cfg.sync.openTimeoutMs, 12000);
     assert.equal(cfg.sync.leaseTtlMs, 15000);
     assert.equal(cfg.sync.leaseGraceMs, 1000);
     assert.equal(cfg.sync.pingIntervalMs, 20000);
@@ -246,6 +248,7 @@ test('config: findConfigPath precedence and error cases', async () => {
       [{ limits: { maxElements: 0 } }, /maxElements/],
       [{ limits: { maxBodyBytes: 'huge' } }, /Invalid byte size/],
       [{ sync: { leaseTtlMs: 'soon' } }, /Invalid duration/],
+      [{ sync: { openTimeoutMs: '0s' } }, /sync\.openTimeoutMs/],
       [{ export: [] }, /export/],
       [{ export: { scaleMax: 'x' } }, /scaleMax|finite/i],
       [{ logLevel: 'verbose' }, /logLevel/],

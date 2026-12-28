@@ -664,6 +664,19 @@ export default class ExcalidrawMcpPlugin extends Plugin {
     return null;
   }
 
+  private subscribeToDoc(doc: string): void {
+    this.subscribedDoc = doc;
+    this.target = 'obsidian';
+    this.rev = 0;
+    this.etag = '';
+    this.lastKnownFp = '';
+    this.lastSelectionSig = '';
+    this.pendingUpdate = null;
+    this.inFlight = false;
+    this.send({ type: 'subscribe', doc, target: 'obsidian' });
+    this.updateStatus('live');
+  }
+
   private async trySubscribeActive(force: boolean): Promise<void> {
     if (!this.connected) return;
     const target = this.getActiveNote();
@@ -672,16 +685,7 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       return;
     }
     if (!force && this.subscribedDoc === target.doc) return;
-    this.subscribedDoc = target.doc;
-    this.target = 'obsidian';
-    this.rev = 0;
-    this.etag = '';
-    this.lastKnownFp = '';
-    this.lastSelectionSig = '';
-    this.pendingUpdate = null;
-    this.inFlight = false;
-    this.send({ type: 'subscribe', doc: target.doc, target: 'obsidian' });
-    this.updateStatus('live');
+    this.subscribeToDoc(target.doc);
   }
 
   // ------------------------------------------------------------------ incoming messages
@@ -966,6 +970,11 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       if (opened.mode === 'fallback-open-file') {
         if (opened.error) console.warn(`[excalidraw-mcp] Excalidraw view open failed (${opened.error}); fell back to standard note view`);
         else console.debug(`[excalidraw-mcp] Excalidraw plugin unavailable; opened ${notePath} in standard note view`);
+      }
+      // Ensure the just-opened doc is subscribed even if active-leaf-change
+      // fires later or not at all; subsequent MCP updates can then apply live.
+      if (this.connected && this.subscribedDoc !== msg.doc) {
+        this.subscribeToDoc(msg.doc);
       }
       this.send({ type: 'open-result', reqId: msg.reqId, ok: true });
     } catch (err) {
