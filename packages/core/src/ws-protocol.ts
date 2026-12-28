@@ -83,6 +83,19 @@ export interface OpenResultMessage {
   error?: string;
 }
 
+export interface SelectionMessage {
+  type: 'selection';
+  /** Currently selected element ids on the live client. */
+  ids: string[];
+}
+
+export interface ViewportResultMessage {
+  type: 'viewport-result';
+  reqId: string;
+  ok: boolean;
+  error?: string;
+}
+
 export type ClientMessage =
   | HelloMessage
   | SubscribeMessage
@@ -92,7 +105,9 @@ export type ClientMessage =
   | AckMessage
   | SyncMessage
   | PingMessage
-  | OpenResultMessage;
+  | OpenResultMessage
+  | SelectionMessage
+  | ViewportResultMessage;
 
 // ---------------------------------------------------------------- server -> client
 
@@ -177,6 +192,20 @@ export interface OpenMessage {
   scene: WireScene;
 }
 
+export interface ViewportView {
+  fit?: boolean;
+  ids?: string[];
+  zoom?: number;
+  scrollX?: number;
+  scrollY?: number;
+}
+
+export interface ViewportMessage {
+  type: 'viewport';
+  reqId: string;
+  view: ViewportView;
+}
+
 export interface ErrorMessage {
   type: 'error';
   code: string;
@@ -199,6 +228,7 @@ export type ServerMessage =
   | ApplyMessage
   | DetachMessage
   | OpenMessage
+  | ViewportMessage
   | ErrorMessage
   | PongMessage;
 
@@ -248,6 +278,15 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     case 'open-result':
       if (typeof data.reqId !== 'string' || typeof data.ok !== 'boolean') return null;
       return data as unknown as OpenResultMessage;
+    case 'selection': {
+      if (!Array.isArray(data.ids) || data.ids.length > 500) return null;
+      if (data.ids.some((id: unknown) => typeof id !== 'string' || id.length === 0 || id.length > 200)) return null;
+      return { type: 'selection', ids: [...new Set(data.ids as string[])] };
+    }
+    case 'viewport-result':
+      if (typeof data.reqId !== 'string' || data.reqId.length === 0 || data.reqId.length > 128 || typeof data.ok !== 'boolean') return null;
+      if (data.error !== undefined && (typeof data.error !== 'string' || data.error.length > 500)) return null;
+      return { type: 'viewport-result', reqId: data.reqId, ok: data.ok, ...(typeof data.error === 'string' ? { error: data.error } : {}) };
     default:
       return null;
   }

@@ -28,6 +28,8 @@ import {
   type OpenMessage,
   type ServerMessage,
   type StateMessage,
+  type ViewportMessage,
+  type ViewportView,
   type WireScene,
   targetKind,
 } from '@excalidraw-mcp/core';
@@ -59,7 +61,16 @@ export interface Subscriber {
   detached?: boolean;
   /** Extra context from the hello frame (plugin vault/folder). */
   info?: { ws: string; vault?: string; folder?: string };
+  /** Latest selection reported by this live client. */
+  selection?: { ids: string[]; updatedAt: number };
   sub?: { session: DocSession; target: Target };
+}
+
+interface PendingViewport {
+  expected: Set<string>;
+  results: Array<{ clientId: string; ok: boolean; error?: string }>;
+  resolve: () => void;
+  timer: NodeJS.Timeout;
 }
 
 interface PendingApply {
@@ -211,6 +222,7 @@ export class DocManager {
   private readonly now: () => number;
   private timers: NodeJS.Timeout[] = [];
   private pendingOpens = new Map<string, { resolve: (r: { ok: boolean; error?: string }) => void; timer: NodeJS.Timeout }>();
+  private pendingViewports = new Map<string, PendingViewport>();
 
   constructor(opts: DocManagerOptions) {
     this.config = opts.config;
@@ -664,10 +676,101 @@ export class DocManager {
       }
       this.releaseLeaseFor(session, clientId, { broadcast: true });
     }
+    for (const pending of this.pendingViewports.values()) {
+      if (pending.expected.delete(clientId)) {
+        pending.results.push({ clientId, ok: false, error: 'disconnected' });
+        if (pending.expected.size === 0) {
+          clearTimeout(pending.timer);
+          pending.resolve();
+        }
+      }
+    }
     for (const [reqId, pending] of this.pendingOpens) {
       // Leave pending opens to time out naturally; nothing to send.
       void reqId;
       void pending;
+    }
+  }
+
+  /** Record a live client's current selection (per subscription). */
+  handleSelection(sub: Subscriber, ids: string[]): void {
+    if (!Array.isArray(ids)) return;
+    const clean = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0 && id.length <= 200))].slice(0, 500);
+    sub.selection = { ids: clean, updatedAt: this.now() };
+  }
+
+  /** Send a viewport request to matching live subscribers and collect acks. */
+  async requestViewport(
+    session: DocSession,
+    view: ViewportView,
+    opts: { target?: Target; timeoutMs?: number } = {},
+  ): Promise<{ applied: boolean; clients: number; results: Array<{ clientId: string; role: WsRole; ok: boolean; error?: string }>; reason?: string }> {
+    const target = opts.target ?? 'browser';
+    const candidates = [...session.subscribers.values()].filter((sub) => {
+      if (target === 'both') return true;
+      if (target === 'browser') return sub.role === 'browser';
+      return sub.role === 'obsidian';
+    });
+    if (candidates.length === 0) return { applied: false, clients: 0, results: [], reason: 'no-live-client' };
+    const reqId = `vp-${fnv1a(`${Date.now()}-${Math.random()}-${session.key}`).toString(36)}`;
+    const expected = new Set(candidates.map((s) => s.clientId));
+    const timeoutMs = Math.max(50, Math.min(3000, opts.timeoutMs ?? 700));
+    const done = new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        const pending = this.pendingViewports.get(reqId);
+        if (!pending) {
+          resolve();
+          return;
+        }
+        for (const clientId of pending.expected) {
+          const sub = session.subscribers.get(clientId);
+          pending.results.push({ clientId, ok: false, error: 'timeout', ...(sub ? { role: sub.role } : {}) } as any);
+        }
+        pending.expected.clear();
+        resolve();
+      }, timeoutMs);
+      timer.unref?.();
+      this.pendingViewports.set(reqId, { expected, results: [], resolve, timer });
+    });
+    const msg: ViewportMessage = { type: 'viewport', reqId, view };
+    for (const sub of candidates) {
+      try {
+        sub.send(msg);
+      } catch (err) {
+        const pending = this.pendingViewports.get(reqId);
+        if (pending && pending.expected.delete(sub.clientId)) {
+          pending.results.push({ clientId: sub.clientId, ok: false, error: `send-failed:${(err as Error).message}` });
+          if (pending.expected.size === 0) {
+            clearTimeout(pending.timer);
+            pending.resolve();
+          }
+        }
+      }
+    }
+    await done;
+    const pending = this.pendingViewports.get(reqId);
+    const rawResults = pending?.results ?? [];
+    if (pending) {
+      clearTimeout(pending.timer);
+      this.pendingViewports.delete(reqId);
+    }
+    const results = rawResults.map((r) => {
+      const sub = candidates.find((s) => s.clientId === r.clientId);
+      return { clientId: r.clientId, role: sub?.role ?? 'browser', ok: r.ok, ...(r.error ? { error: r.error } : {}) };
+    });
+    const applied = results.some((r) => r.ok);
+    return { applied, clients: candidates.length, results, ...(applied ? {} : { reason: results.every((r) => r.error === 'timeout') ? 'timeout' : 'not-applied' }) };
+  }
+
+  handleViewportResult(sub: Subscriber, reqId: string, ok: boolean, error?: string): void {
+    const pending = this.pendingViewports.get(reqId);
+    if (!pending) return;
+    if (!pending.expected.has(sub.clientId)) return;
+    pending.expected.delete(sub.clientId);
+    pending.results.push({ clientId: sub.clientId, ok, ...(error ? { error: error.slice(0, 300) } : {}) });
+    if (pending.expected.size === 0) {
+      clearTimeout(pending.timer);
+      pending.resolve();
     }
   }
 

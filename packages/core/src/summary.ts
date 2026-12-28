@@ -3,7 +3,7 @@
 import type { ExcalElement, ExcalScene } from './types.ts';
 import { sceneBounds } from './scene.ts';
 
-export type SceneDetail = 'summary' | 'ids' | 'full';
+export type SceneDetail = 'summary' | 'ids' | 'full' | 'elements' | 'describe' | 'layout' | 'selection';
 
 const CONTAINER_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'frame']);
 const LINEAR_TYPES = new Set(['arrow', 'line']);

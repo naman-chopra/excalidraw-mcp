@@ -17,6 +17,9 @@ interface RenderJob {
     embedFonts?: boolean;
     maxDimension?: number;
     scaleMax?: number;
+    dark?: boolean;
+    clip?: { x: number; y: number; w: number; h: number };
+    systemFonts?: boolean;
   };
 }
 
@@ -53,6 +56,9 @@ function handle(job: RenderJob): void {
       ...(job.options?.maxDimension !== undefined ? { maxDimension: job.options.maxDimension } : {}),
       ...(job.options?.scale !== undefined ? { scale: job.options.scale } : {}),
       ...(job.options?.scaleMax !== undefined ? { scaleMax: job.options.scaleMax } : {}),
+      ...(job.options?.dark !== undefined ? { dark: job.options.dark } : {}),
+      ...(job.options?.clip !== undefined ? { clip: job.options.clip } : {}),
+      ...(job.options?.systemFonts !== undefined ? { systemFonts: job.options.systemFonts } : {}),
     };
     if (job.format === 'svg') {
       const res = renderSceneToSvg(job.scene, opts);

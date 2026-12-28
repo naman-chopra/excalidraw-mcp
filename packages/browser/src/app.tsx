@@ -184,6 +184,7 @@ export function App(): React.ReactElement {
   const leaseHolderRef = useRef<string | null>(null);
   const seqRef = useRef(0);
   const lastKnownFpRef = useRef<string>('');
+  const lastSelectionRef = useRef<string>('');
   const loadedRef = useRef(false);
   const firstLoadRef = useRef(true);
   const applyingRemoteRef = useRef(false);
@@ -244,6 +245,7 @@ export function App(): React.ReactElement {
     loadedRef.current = false;
     firstLoadRef.current = true;
     lastKnownFpRef.current = '';
+    lastSelectionRef.current = '';
     seqRef.current = 0;
   }, [updateBlocked, updateConflict, setLeaseState]);
 
@@ -376,6 +378,7 @@ export function App(): React.ReactElement {
           sock.onopen = () => {
             if (disposed) return;
             reconnectRef.current.attempt = 0;
+            lastSelectionRef.current = '';
             setConnected(true);
             setStatus('live');
             sendRaw({ type: 'hello', v: 1, role: 'browser', ws: a.ws, doc: a.doc, target: a.target });
@@ -544,6 +547,62 @@ export function App(): React.ReactElement {
             inFlightRef.current = false;
             break;
           }
+          case 'viewport': {
+            const api = apiRef.current;
+            const view = msg.view ?? {};
+            let ok = false;
+            let error: string | undefined;
+            try {
+              if (!api) throw new Error('canvas-not-ready');
+              let handled = false;
+              const hasIds = Array.isArray(view.ids) && view.ids.length > 0;
+              if (hasIds) {
+                const want = new Set(view.ids!);
+                const elements = currentScene().elements.filter((el) => want.has(el.id));
+                if (elements.length === 0) {
+                  error = 'ids-not-found';
+                } else {
+                  const selectedElementIds: Record<string, boolean> = {};
+                  for (const el of elements) selectedElementIds[el.id] = true;
+                  api.updateScene?.({ appState: { selectedElementIds } });
+                  api.scrollToContent?.(elements, { fitToContent: true });
+                  ok = true;
+                  handled = true;
+                }
+              }
+              if (view.fit === true && !handled && !error) {
+                const cur = currentScene();
+                api.scrollToContent?.(cur.elements, { fitToContent: true });
+                ok = true;
+                handled = true;
+              }
+              const appStatePatch: Record<string, unknown> = {};
+              if (typeof view.scrollX === 'number') appStatePatch.scrollX = view.scrollX;
+              if (typeof view.scrollY === 'number') appStatePatch.scrollY = view.scrollY;
+              if (typeof view.zoom === 'number') {
+                const st = typeof api.getAppState === 'function' ? api.getAppState() : undefined;
+                const oldZoom = st?.zoom?.value ?? 1;
+                if (appStatePatch.scrollX === undefined && appStatePatch.scrollY === undefined && st && st.width && st.height) {
+                  const wx = (st.scrollX ?? 0) + st.width / (2 * (oldZoom || 1));
+                  const wy = (st.scrollY ?? 0) + st.height / (2 * (oldZoom || 1));
+                  appStatePatch.scrollX = wx - st.width / (2 * view.zoom);
+                  appStatePatch.scrollY = wy - st.height / (2 * view.zoom);
+                }
+                appStatePatch.zoom = { value: view.zoom };
+              }
+              if (Object.keys(appStatePatch).length > 0) {
+                api.updateScene?.({ appState: appStatePatch });
+                ok = true;
+                handled = true;
+              }
+              if (!handled && !error) ok = true;
+            } catch (err) {
+              error = err instanceof Error ? err.message.slice(0, 200) : String(err);
+              ok = false;
+            }
+            sendRaw({ type: 'viewport-result', reqId: msg.reqId, ok, ...(error ? { error } : {}) });
+            break;
+          }
           case 'pong':
             break;
           default:
@@ -568,6 +627,26 @@ export function App(): React.ReactElement {
         }
       }, 8_000);
 
+      // Report selection changes to the daemon so `scene detail:"selection"` works.
+      const selectionTimer = window.setInterval(() => {
+        const sock = socketRef.current;
+        if (!sock || sock.readyState !== WebSocket.OPEN) return;
+        const api = apiRef.current;
+        if (!api || typeof api.getAppState !== 'function') return;
+        try {
+          const st = api.getAppState();
+          const selected = st?.selectedElementIds ?? {};
+          const ids = Object.keys(selected).filter((id) => selected[id]).sort();
+          const sig = ids.join(',');
+          if (sig !== lastSelectionRef.current) {
+            lastSelectionRef.current = sig;
+            sendRaw({ type: 'selection', ids });
+          }
+        } catch {
+          /* ignore transient Excalidraw state */
+        }
+      }, 500);
+
       return () => {
         disposed = true;
         if (reconnectRef.current.timer) {
@@ -575,6 +654,7 @@ export function App(): React.ReactElement {
           reconnectRef.current.timer = undefined;
         }
         window.clearInterval(leaseTimer);
+        window.clearInterval(selectionTimer);
         const sock = socketRef.current;
         socketRef.current = null;
         if (sock) {

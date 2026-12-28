@@ -3,7 +3,7 @@
 import { Resvg } from '@resvg/resvg-js';
 import type { ExcalScene } from '@excalidraw-mcp/core';
 import { fontFilePaths, fontsDir } from './fonts.ts';
-import { renderSceneToSvg, type SvgRenderOptions } from './render-svg.ts';
+import { renderSceneToSvg, sceneHasNonLatin, type SvgRenderOptions } from './render-svg.ts';
 
 export interface PngRenderOptions extends SvgRenderOptions {
   scale?: number;
@@ -31,6 +31,8 @@ export function renderSceneToPng(scene: ExcalScene, options: PngRenderOptions = 
     ...options,
     maxDimension: maxDim,
   });
+  const fallbackFonts = (sceneHasNonLatin(scene) && options.systemFonts !== false) || options.systemFonts === true;
+  if (fallbackFonts && !warnings.includes('nondeterministic:system-fonts')) warnings.push('nondeterministic:system-fonts');
   warnings.push(...svgRes.warnings);
   const baseW = svgRes.width;
   const baseH = svgRes.height;
@@ -57,7 +59,7 @@ export function renderSceneToPng(scene: ExcalScene, options: PngRenderOptions = 
       fitTo: { mode: 'width', value: outW },
       font: {
         fontFiles: fontFilePaths(dir),
-        loadSystemFonts: false,
+        loadSystemFonts: fallbackFonts,
         defaultFontFamily: 'Excalifont',
       },
       logLevel: 'error',

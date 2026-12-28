@@ -190,6 +190,32 @@ export class WorkspaceManager {
     return { abs, rel };
   }
 
+  /** Resolve an existing workspace-relative input file for import/inspection. */
+  resolveInputFile(alias: string, relInput: string, auth?: AuthInfo | null): { abs: string; rel: string } {
+    const wsName = normalizeWorkspaceAlias(alias);
+    const ws = this.require(wsName, auth);
+    if (typeof relInput !== 'string' || !relInput.trim()) throw new ToolError('invalid_input', 'path must be a non-empty workspace-relative path');
+    let rel = relInput.trim().replace(/\\/g, '/');
+    if (rel.startsWith('/') || /^[A-Za-z]:/.test(rel)) throw new ToolError('invalid_input', 'path must be relative to the workspace root');
+    const segments = rel.split('/');
+    for (const seg of segments) {
+      if (!seg || seg === '.' || seg === '..') throw new ToolError('invalid_input', 'path must not contain empty, "." or ".." segments');
+      if (BAD_SEGMENT_CHARS.test(seg)) throw new ToolError('invalid_input', 'path contains characters not allowed in file names');
+      if (seg.startsWith('.') || seg.endsWith('.') || seg.endsWith(' ')) throw new ToolError('invalid_input', 'path segments must not be hidden or end with a dot/space');
+      if (WINDOWS_RESERVED.test(seg.split('.')[0] ?? seg)) throw new ToolError('invalid_input', 'path uses a reserved file name');
+    }
+    rel = segments.join('/');
+    if (Buffer.byteLength(rel, 'utf8') > 240) throw new ToolError('invalid_input', 'path is too long');
+    const abs = path.join(ws.root, ...segments);
+    this.assertSafePath(ws, abs);
+    const st = fs.existsSync(abs) ? fs.lstatSync(abs) : undefined;
+    if (!st) throw new ToolError('not_found', `File "${rel}" not found`, 404);
+    if (st.isSymbolicLink()) throw new ToolError('forbidden', 'Symlinks are not allowed inside workspaces', 403);
+    if (!st.isFile()) throw new ToolError('invalid_input', `Path "${rel}" is not a regular file`);
+    if (st.size > 16 * 1024 * 1024) throw new ToolError('too_large', `File "${rel}" exceeds the 16 MiB import limit`, 413);
+    return { abs, rel };
+  }
+
   private async computeUsage(wsName: string, ws: WorkspaceConfig): Promise<{ bytes: number; docs: number }> {
     const cached = this.usageCache.get(wsName);
     if (cached && Date.now() - cached.at < 2000) return cached;

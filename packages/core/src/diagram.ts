@@ -14,7 +14,7 @@ export const MAX_EDGES = 600;
 export const MAX_LABEL_CHARS = 2000;
 
 const ELBOW_KINDS = new Set(['elbow']);
-const EDGE_KINDS = new Set(['arrow', 'line', 'dashed', 'dotted', 'bi', 'elbow']);
+const EDGE_KINDS = new Set(['arrow', 'line', 'dashed', 'dotted', 'bi', 'elbow', 'curved']);
 
 export interface BuildContext {
   preset: Preset;
@@ -61,7 +61,7 @@ export function validateEdges(edges: unknown): EdgeSpec[] {
   return edges as EdgeSpec[];
 }
 
-function allocId(prefix: 'n' | 'e' | 't', used: Set<string>): string {
+function allocId(prefix: 'n' | 'e' | 't' | 'r' | 'g' | 'c', used: Set<string>): string {
   for (let i = 1; ; i++) {
     const id = `${prefix}${i}`;
     if (!used.has(id)) {
@@ -123,7 +123,7 @@ function bump(el: ExcalElement, now: number): void {
 }
 
 export interface ResolvedShape {
-  kind: 'rectangle' | 'ellipse' | 'diamond' | 'text' | 'frame';
+  kind: 'rectangle' | 'ellipse' | 'diamond' | 'triangle' | 'text' | 'frame';
   canonical: string;
 }
 
@@ -134,6 +134,7 @@ export function resolveShape(shape: string | undefined, warnings: string[]): Res
     case 'round': case 'roundrect': case 'rounded': return { kind: 'rectangle', canonical: 'round' };
     case 'ellipse': case 'circle': case 'oval': return { kind: 'ellipse', canonical: 'ellipse' };
     case 'diamond': case 'decision': return { kind: 'diamond', canonical: 'diamond' };
+    case 'triangle': return { kind: 'triangle', canonical: 'triangle' };
     case 'text': case 'plain': return { kind: 'text', canonical: 'text' };
     case 'frame': return { kind: 'frame', canonical: 'frame' };
     // A panel is a rounded, fillable rectangle container (Excalidraw frames
@@ -290,10 +291,10 @@ export function realizeNode(spec: NodeSpec & { id: string }, ctx: RealizeContext
   const explicitW = typeof spec.w === 'number' && spec.w > 0 ? Math.min(spec.w, 5000) : undefined;
   const explicitH = typeof spec.h === 'number' && spec.h > 0 ? Math.min(spec.h, 5000) : undefined;
   const naturalW = measureTextWidth(label, fontSize, fontFamily);
-  const spread = shape.kind === 'ellipse' ? 1.35 : shape.kind === 'diamond' ? 1.7 : 1;
+  const spread = shape.kind === 'ellipse' ? 1.35 : shape.kind === 'diamond' ? 1.7 : shape.kind === 'triangle' ? 1.7 : 1;
   let width = explicitW ?? Math.max(preset.shape.minWidth, Math.ceil(naturalW * spread + 2 * pad.x));
   width = Math.max(20, width);
-  const innerW = Math.max(20, shape.kind === 'ellipse' ? (width - 2 * pad.x) * 0.78 : shape.kind === 'diamond' ? (width - 2 * pad.x) * 0.58 : width - 2 * pad.x);
+  const innerW = Math.max(20, shape.kind === 'ellipse' ? (width - 2 * pad.x) * 0.78 : shape.kind === 'diamond' ? (width - 2 * pad.x) * 0.58 : shape.kind === 'triangle' ? (width - 2 * pad.x) * 0.58 : width - 2 * pad.x);
   const block = measureTextBlock(label, fontSize, fontFamily, innerW, lineHeight);
   let height = explicitH ?? Math.max(preset.shape.minHeight, Math.ceil(block.height + 2 * pad.y));
   height = Math.max(20, height);
@@ -379,7 +380,19 @@ export function centerOf(el: Box): Point {
   return [el.x + el.width / 2, el.y + el.height / 2];
 }
 
-type Side = 'left' | 'right' | 'top' | 'bottom';
+export type Side = 'left' | 'right' | 'top' | 'bottom';
+export type EdgeAnchor = Side | 'center';
+export const EDGE_ANCHORS: EdgeAnchor[] = ['left', 'right', 'top', 'bottom', 'center'];
+
+export function normalizeEdgeAnchor(raw: unknown, warnings: string[], code = 'anchor'): EdgeAnchor | undefined {
+  if (raw === undefined || raw === null || raw === '' || raw === 'auto') return undefined;
+  if (typeof raw === 'string') {
+    const s = raw.toLowerCase();
+    if ((EDGE_ANCHORS as string[]).includes(s)) return s as EdgeAnchor;
+  }
+  warnings.push(`${code}:${String(raw)}`);
+  return undefined;
+}
 
 export function anchorOn(el: Box, side: Side, gap: number): Point {
   switch (side) {
@@ -390,16 +403,36 @@ export function anchorOn(el: Box, side: Side, gap: number): Point {
   }
 }
 
-function fixedPointFor(side: Side): [number, number] {
+export function anchorPointOn(el: Box, side: EdgeAnchor, gap: number): Point {
+  if (side === 'center') return [el.x + el.width / 2, el.y + el.height / 2];
+  return anchorOn(el, side, gap);
+}
+
+export function fixedPointFor(side: EdgeAnchor): [number, number] {
   switch (side) {
     case 'left': return [0, 0.5];
     case 'right': return [1, 0.5];
     case 'top': return [0.5, 0];
     case 'bottom': return [0.5, 1];
+    case 'center': return [0.5, 0.5];
   }
 }
 
-function nearestSide(el: Box, toward: Point): Side {
+/** Infer an edge anchor from an Excalidraw binding fixedPoint, or undefined. */
+export function anchorFromFixedPoint(fp: unknown): EdgeAnchor | undefined {
+  if (!Array.isArray(fp) || fp.length < 2) return undefined;
+  const x = Number(fp[0]);
+  const y = Number(fp[1]);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  if (Math.abs(x - 0) < 0.05 && Math.abs(y - 0.5) < 0.05) return 'left';
+  if (Math.abs(x - 1) < 0.05 && Math.abs(y - 0.5) < 0.05) return 'right';
+  if (Math.abs(x - 0.5) < 0.05 && Math.abs(y - 0) < 0.05) return 'top';
+  if (Math.abs(x - 0.5) < 0.05 && Math.abs(y - 1) < 0.05) return 'bottom';
+  if (Math.abs(x - 0.5) < 0.05 && Math.abs(y - 0.5) < 0.05) return 'center';
+  return undefined;
+}
+
+export function nearestSide(el: Box, toward: Point): Side {
   const [cx, cy] = centerOf(el);
   const dx = toward[0] - cx;
   const dy = toward[1] - cy;
@@ -413,14 +446,36 @@ export interface EdgeGeometry {
   start: Point;
   end: Point;
   rel: Point[];
-  startSide: Side | null;
-  endSide: Side | null;
+  startSide: EdgeAnchor | null;
+  endSide: EdgeAnchor | null;
   elbowed: boolean;
+  curved: boolean;
+}
+
+export interface EdgeRouteOptions {
+  startAnchor?: EdgeAnchor | null;
+  endAnchor?: EdgeAnchor | null;
+  /** Absolute canvas-coordinate waypoints between the two anchors. */
+  waypoints?: Point[] | null;
+  /** Smooth curve through the start/control/end points (three-point curve when no waypoints are given). */
+  curved?: boolean;
 }
 
 const ANCHOR_GAP = 4;
 
-export function computeEdgeGeometry(from: Box | null, to: Box | null, fromId: string, toId: string, elbowed: boolean): EdgeGeometry {
+function roundPoint(p: Point): Point {
+  return [round2(p[0]), round2(p[1])];
+}
+
+export function computeEdgeGeometry(
+  from: Box | null,
+  to: Box | null,
+  fromId: string,
+  toId: string,
+  elbowed: boolean,
+  route: EdgeRouteOptions = {},
+): EdgeGeometry {
+  const curved = route.curved === true;
   if (from && to && fromId === toId) {
     // Self loop: leave the right side, loop above, re-enter the top.
     const start = anchorOn(from, 'right', ANCHOR_GAP);
@@ -433,7 +488,7 @@ export function computeEdgeGeometry(from: Box | null, to: Box | null, fromId: st
     const p5: Point = [end[0], end[1]];
     const abs = [start, p1, p2, p3, p4, p5];
     const rel: Point[] = abs.map((p) => [round2(p[0] - start[0]), round2(p[1] - start[1])]);
-    return { start, end, rel, startSide: 'right', endSide: 'top', elbowed: false };
+    return { start, end, rel, startSide: 'right', endSide: 'top', elbowed: false, curved: false };
   }
   const a: Box = from ?? { x: 0, y: 0, width: 0, height: 0 };
   const b: Box = to ?? { x: 0, y: 0, width: 0, height: 0 };
@@ -442,12 +497,25 @@ export function computeEdgeGeometry(from: Box | null, to: Box | null, fromId: st
   const dx = bcx - acx;
   const dy = bcy - acy;
   const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const startSide: Side = horizontal ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'bottom' : 'top';
-  const endSide: Side = horizontal ? (dx >= 0 ? 'left' : 'right') : dy >= 0 ? 'top' : 'bottom';
-  const start = anchorOn(a, startSide, ANCHOR_GAP);
-  const end = anchorOn(b, endSide, ANCHOR_GAP);
+  const autoStart: Side = horizontal ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'bottom' : 'top';
+  const autoEnd: Side = horizontal ? (dx >= 0 ? 'left' : 'right') : dy >= 0 ? 'top' : 'bottom';
+  const startSide: EdgeAnchor = route.startAnchor ?? autoStart;
+  const endSide: EdgeAnchor = route.endAnchor ?? autoEnd;
+  const start = anchorPointOn(a, startSide, ANCHOR_GAP);
+  const end = anchorPointOn(b, endSide, ANCHOR_GAP);
   let absPoints: Point[];
-  if (elbowed) {
+  const waypoints = Array.isArray(route.waypoints) ? route.waypoints : [];
+  if (waypoints.length > 0) {
+    absPoints = [start, ...waypoints, end];
+  } else if (curved) {
+    const mx = (start[0] + end[0]) / 2;
+    const my = (start[1] + end[1]) / 2;
+    const len = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const off = Math.min(90, Math.max(24, len * 0.2));
+    const nx = len > 0.001 ? -(end[1] - start[1]) / len : 0;
+    const ny = len > 0.001 ? (end[0] - start[0]) / len : 1;
+    absPoints = [start, [mx + nx * off, my + ny * off], end];
+  } else if (elbowed) {
     if (horizontal) {
       const midX = (start[0] + end[0]) / 2;
       absPoints = [start, [midX, start[1]], [midX, end[1]], end];
@@ -459,7 +527,15 @@ export function computeEdgeGeometry(from: Box | null, to: Box | null, fromId: st
     absPoints = [start, end];
   }
   const rel: Point[] = absPoints.map((p) => [round2(p[0] - start[0]), round2(p[1] - start[1])]);
-  return { start, end, rel, startSide, endSide, elbowed };
+  return {
+    start: roundPoint(start),
+    end: roundPoint(end),
+    rel,
+    startSide: startSide === 'center' ? null : startSide,
+    endSide: endSide === 'center' ? null : endSide,
+    elbowed: elbowed && !curved,
+    curved,
+  };
 }
 
 function polylineMidpoint(start: Point, rel: Point[]): Point {
@@ -513,10 +589,34 @@ export function realizeEdge(
     kind = 'arrow';
   }
   const overrides = sanitizeStyle(spec.style, `edge ${spec.id}.style`);
-  const resolved = resolveEdgeVisuals(preset, kind, spec.tone, overrides);
+  const resolved = resolveEdgeVisuals(preset, kind === 'curved' ? 'arrow' : kind, spec.tone, overrides);
   ctx.warnings.push(...warnings, ...resolved.warnings);
-  const elbowed = kind === 'elbow' || ELBOW_KINDS.has(kind);
-  const geom = computeEdgeGeometry(ctx.from, ctx.to, ctx.from.id, ctx.to.id, elbowed);
+  const startAnchor = normalizeEdgeAnchor(spec.startAnchor, warnings, 'startAnchor');
+  const endAnchor = normalizeEdgeAnchor(spec.endAnchor, warnings, 'endAnchor');
+  const routeRaw = typeof spec.route === 'string' ? spec.route.toLowerCase() : typeof (spec as any).lineType === 'string' ? (spec as any).lineType.toLowerCase() : undefined;
+  let curved = kind === 'curved';
+  let elbowed = kind === 'elbow' || ELBOW_KINDS.has(kind);
+  if (routeRaw !== undefined) {
+    if (routeRaw === 'curved' || routeRaw === 'curve') curved = true;
+    else if (routeRaw === 'elbow') elbowed = true;
+    else if (routeRaw === 'straight') { curved = false; elbowed = false; }
+    else warnings.push(`route:${routeRaw}`);
+  }
+  if (curved) elbowed = false;
+  let waypoints: Point[] | undefined;
+  if (spec.waypoints !== undefined) {
+    if (!Array.isArray(spec.waypoints)) warnings.push('waypoints:invalid');
+    else {
+      const pts: Point[] = [];
+      for (const wp of spec.waypoints) {
+        const p = Array.isArray(wp) ? wp : wp && typeof wp === 'object' ? [wp.x, wp.y] : null;
+        if (!p || !Number.isFinite(Number(p[0])) || !Number.isFinite(Number(p[1]))) { warnings.push('waypoints:invalid'); continue; }
+        pts.push([Number(p[0]), Number(p[1])]);
+      }
+      if (pts.length > 0) waypoints = pts;
+    }
+  }
+  const geom = computeEdgeGeometry(ctx.from, ctx.to, ctx.from.id, ctx.to.id, elbowed, { startAnchor, endAnchor, waypoints, curved });
   const style = resolved.style;
 
   const arrow = baseElement(spec.id, 'arrow', ctx.now);
@@ -533,15 +633,19 @@ export function realizeEdge(
   arrow.strokeStyle = style.strokeStyle;
   arrow.roughness = style.roughness;
   arrow.opacity = style.opacity ?? 100;
-  arrow.roundness = style.roundness ? { ...style.roundness } : null;
+  arrow.roundness = curved
+    ? { type: 2 }
+    : waypoints && waypoints.length > 0
+      ? (overrides.roundness !== undefined ? (overrides.roundness ? { ...overrides.roundness } : null) : null)
+      : style.roundness ? { ...style.roundness } : null;
   arrow.startArrowhead = style.startArrowhead ?? null;
   arrow.endArrowhead = style.endArrowhead ?? null;
-  arrow.elbowed = elbowed;
-  arrow.startBinding = geom.startSide
-    ? { elementId: ctx.from.id, focus: 0, gap: ANCHOR_GAP, fixedPoint: fixedPointFor(geom.startSide) }
+  arrow.elbowed = geom.elbowed;
+  arrow.startBinding = (geom.startSide || startAnchor === 'center')
+    ? { elementId: ctx.from.id, focus: 0, gap: ANCHOR_GAP, fixedPoint: fixedPointFor(geom.startSide ?? 'center') }
     : null;
-  arrow.endBinding = geom.endSide
-    ? { elementId: ctx.to.id, focus: 0, gap: ANCHOR_GAP, fixedPoint: fixedPointFor(geom.endSide) }
+  arrow.endBinding = (geom.endSide || endAnchor === 'center')
+    ? { elementId: ctx.to.id, focus: 0, gap: ANCHOR_GAP, fixedPoint: fixedPointFor(geom.endSide ?? 'center') }
     : null;
   opts.pushBound?.(ctx.from.id, { id: spec.id, type: 'arrow' });
   opts.pushBound?.(ctx.to.id, { id: spec.id, type: 'arrow' });
@@ -590,11 +694,11 @@ export function rerouteBoundArrows(scene: ExcalScene, moved: Set<string>, now: n
   const byId = new Map(scene.elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
   const changed: string[] = [];
   for (const arrow of scene.elements) {
-    if (arrow.isDeleted || arrow.type !== 'arrow' || !Array.isArray(arrow.points)) continue;
+    if (arrow.isDeleted || (arrow.type !== 'arrow' && arrow.type !== 'line') || !Array.isArray(arrow.points)) continue;
     const sb = arrow.startBinding;
     const eb = arrow.endBinding;
-    const startMoved = sb && moved.has(sb.elementId);
-    const endMoved = eb && moved.has(eb.elementId);
+    const startMoved = !!(sb && moved.has(sb.elementId));
+    const endMoved = !!(eb && moved.has(eb.elementId));
     if (!startMoved && !endMoved) continue;
     const fromEl = sb ? byId.get(sb.elementId) : undefined;
     const toEl = eb ? byId.get(eb.elementId) : undefined;
@@ -607,40 +711,44 @@ export function rerouteBoundArrows(scene: ExcalScene, moved: Set<string>, now: n
     const toBox = toEl ? { x: toEl.x, y: toEl.y, width: toEl.width, height: toEl.height } : null;
     let start = oldStart;
     let end = oldEnd;
-    let startSide: Side | null = null;
-    let endSide: Side | null = null;
+    let startSide: EdgeAnchor | undefined = sb ? anchorFromFixedPoint(sb.fixedPoint) : undefined;
+    let endSide: EdgeAnchor | undefined = eb ? anchorFromFixedPoint(eb.fixedPoint) : undefined;
     if (fromEl && toEl && fromEl.id === toEl.id) {
       const g = computeEdgeGeometry(fromBox, toBox, fromEl.id, toEl.id, false);
-      start = g.start; end = g.end; startSide = g.startSide; endSide = g.endSide;
+      start = g.start; end = g.end; startSide = g.startSide ?? undefined; endSide = g.endSide ?? undefined;
     } else {
       if (startMoved && fromBox) {
         const toward = toBox ? centerOf(toBox) : oldEnd;
-        startSide = nearestSide(fromBox, toward);
-        start = anchorOn(fromBox, startSide, ANCHOR_GAP);
+        if (!startSide) startSide = nearestSide(fromBox, toward);
+        start = anchorPointOn(fromBox, startSide, ANCHOR_GAP);
       }
       if (endMoved && toBox) {
         const toward = fromBox ? centerOf(fromBox) : start;
-        endSide = nearestSide(toBox, toward);
-        end = anchorOn(toBox, endSide, ANCHOR_GAP);
+        if (!endSide) endSide = nearestSide(toBox, toward);
+        end = anchorPointOn(toBox, endSide, ANCHOR_GAP);
       }
     }
     const elbowed = arrow.elbowed === true;
-    let rel: Point[];
-    const a: Point = start;
-    const b: Point = end;
-    if (elbowed && Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) {
-      const midX = (a[0] + b[0]) / 2;
-      rel = [[0, 0], [round2(midX - a[0]), 0], [round2(midX - a[0]), round2(b[1] - a[1])], [round2(b[0] - a[0]), round2(b[1] - a[1])]];
-    } else if (elbowed) {
-      const midY = (a[1] + b[1]) / 2;
-      rel = [[0, 0], [0, round2(midY - a[1])], [round2(b[0] - a[0]), round2(midY - a[1])], [round2(b[0] - a[0]), round2(b[1] - a[1])]];
-    } else {
-      rel = [[0, 0], [round2(b[0] - a[0]), round2(b[1] - a[1])]];
+    // Preserve explicit waypoints / curve control points (intermediate relative points).
+    const oldIntermediates: Point[] = elbowed ? [] : pts.slice(1, -1).map(([px, py]) => [arrow.x + px, arrow.y + py] as Point);
+    const absPoints: Point[] = [start, ...oldIntermediates, end];
+    if (elbowed && oldIntermediates.length === 0) {
+      const a: Point = start;
+      const b: Point = end;
+      absPoints.length = 0;
+      if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) {
+        const midX = (a[0] + b[0]) / 2;
+        absPoints.push(a, [midX, a[1]], [midX, b[1]], b);
+      } else {
+        const midY = (a[1] + b[1]) / 2;
+        absPoints.push(a, [a[0], midY], [b[0], midY], b);
+      }
     }
-    arrow.x = round2(a[0]);
-    arrow.y = round2(a[1]);
-    arrow.width = round2(Math.abs(b[0] - a[0]));
-    arrow.height = round2(Math.abs(b[1] - a[1]));
+    const rel: Point[] = absPoints.map((p) => [round2(p[0] - start[0]), round2(p[1] - start[1])]);
+    arrow.x = round2(start[0]);
+    arrow.y = round2(start[1]);
+    arrow.width = round2(Math.abs(end[0] - start[0]));
+    arrow.height = round2(Math.abs(end[1] - start[1]));
     arrow.points = rel;
     if (startSide && arrow.startBinding) arrow.startBinding = { ...arrow.startBinding, fixedPoint: fixedPointFor(startSide) };
     if (endSide && arrow.endBinding) arrow.endBinding = { ...arrow.endBinding, fixedPoint: fixedPointFor(endSide) };
@@ -652,7 +760,7 @@ export function rerouteBoundArrows(scene: ExcalScene, moved: Set<string>, now: n
       if (ref.type !== 'text') continue;
       const textEl = byId.get(ref.id);
       if (!textEl || textEl.type !== 'text') continue;
-      const [mx, my] = polylineMidpoint(a, rel);
+      const [mx, my] = polylineMidpoint(start, rel);
       textEl.x = round2(mx - (textEl.width ?? 0) / 2);
       textEl.y = round2(my - (textEl.height ?? 0) / 2);
       bump(textEl, now);

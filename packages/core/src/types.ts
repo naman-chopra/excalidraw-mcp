@@ -122,8 +122,8 @@ export interface StyleProps {
   angle?: number;
 }
 
-export type NodeShape = 'box' | 'round' | 'ellipse' | 'diamond' | 'text' | 'frame' | 'panel';
-export type EdgeKind = 'arrow' | 'line' | 'dashed' | 'dotted' | 'bi' | 'elbow';
+export type NodeShape = 'box' | 'round' | 'ellipse' | 'diamond' | 'triangle' | 'text' | 'frame' | 'panel';
+export type EdgeKind = 'arrow' | 'line' | 'dashed' | 'dotted' | 'bi' | 'elbow' | 'curved';
 export type Target = 'browser' | 'obsidian' | 'both';
 
 export interface NodeSpec {
@@ -147,6 +147,10 @@ export interface EdgeSpec {
   kind?: EdgeKind | string;
   tone?: string;
   style?: StyleProps;
+  startAnchor?: 'auto' | 'left' | 'right' | 'top' | 'bottom' | 'center' | string;
+  endAnchor?: 'auto' | 'left' | 'right' | 'top' | 'bottom' | 'center' | string;
+  route?: 'straight' | 'curved' | 'elbow' | string;
+  waypoints?: Array<[number, number] | { x: number; y: number }>;
 }
 
 export interface DiagramInput {
@@ -171,6 +175,23 @@ export type PatchOp =
       shape?: string;
       group?: string;
       style?: StyleProps;
+      w?: number;
+      h?: number;
+      x?: number;
+      y?: number;
+      locked?: boolean;
+      customData?: Record<string, unknown> | null;
+      frameId?: string | null;
+      containerId?: string | null;
+      startBinding?: unknown;
+      endBinding?: unknown;
+      elbowed?: boolean;
+      props?: Record<string, unknown>;
+      points?: Array<[number, number] | { x: number; y: number }>;
+      route?: string;
+      startAnchor?: string;
+      endAnchor?: string;
+      waypoints?: Array<[number, number] | { x: number; y: number }>;
     }
   | ({
       op: 'connect';
@@ -181,7 +202,17 @@ export type PatchOp =
     } & Omit<EdgeSpec, 'id' | 'from' | 'to'>)
   | { op: 'remove'; id?: string; ids?: string[] }
   | { op: 'move'; id: string; x: number; y: number }
-  | { op: 'restyle'; id?: string; ids?: string[] | 'all'; tone?: string; style?: StyleProps };
+  | { op: 'restyle'; id?: string; ids?: string[] | 'all'; tone?: string; style?: StyleProps }
+  | ({ op: 'raw' } & Record<string, any>)
+  | ({ op: 'align' } & Record<string, any>)
+  | ({ op: 'distribute' } & Record<string, any>)
+  | ({ op: 'restack' } & Record<string, any>)
+  | ({ op: 'duplicate' } & Record<string, any>)
+  | ({ op: 'group' } & Record<string, any>)
+  | ({ op: 'ungroup' } & Record<string, any>)
+  | ({ op: 'lock' | 'unlock' } & Record<string, any>)
+  | ({ op: 'clear' } & Record<string, any>)
+  | ({ op: 'snapshot' | 'import' } & Record<string, any>);
 
 export interface PatchInput {
   target?: Target;

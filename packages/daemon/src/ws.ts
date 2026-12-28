@@ -272,6 +272,12 @@ export class WsHub {
       case 'open-result':
         this.opts.docs.handleOpenResult(client.id, msg.reqId, msg.ok, msg.error);
         return;
+      case 'selection':
+        this.opts.docs.handleSelection(client.sub, msg.ids);
+        return;
+      case 'viewport-result':
+        this.opts.docs.handleViewportResult(client.sub, msg.reqId, msg.ok, msg.error);
+        return;
     }
   }
 

@@ -2,16 +2,18 @@
 // tools/list payload. Handlers validate deeper than the schema advertises.
 import { ToolError } from './types.ts';
 
-const TARGET = { type: 'string', description: 'browser|obsidian|both' };
+const TARGET = { type: 'string' };
 const WORKSPACE = { type: 'string' };
 const DOC = { type: 'string' };
 const PRESET = { type: 'string' };
 const TONE = { type: 'string' };
-const STYLE = { type: 'object', description: 'Excalidraw style overrides, e.g. strokeColor,backgroundColor,strokeWidth,fontFamily,fontSize,roughness,opacity' };
-const SHAPE = { type: 'string', enum: ['box', 'round', 'ellipse', 'diamond', 'text', 'panel', 'frame'] };
-const KIND = { type: 'string', enum: ['arrow', 'line', 'dashed', 'dotted', 'bi', 'elbow'] };
+const STYLE = { type: 'object', description: 'strokeColor,backgroundColor,strokeWidth,fontFamily,fontSize,roughness,opacity,...' };
+const SHAPE = { type: 'string', enum: ['box', 'round', 'ellipse', 'diamond', 'triangle', 'text', 'panel', 'frame'] };
+const KIND = { type: 'string', enum: ['arrow', 'line', 'dashed', 'dotted', 'bi', 'elbow', 'curved'] };
 const NUM = { type: 'number' };
 const STR = { type: 'string' };
+const BOOL = { type: 'boolean' };
+const IDS = { type: 'array', items: STR };
 
 const NODE_SCHEMA = {
   type: 'object',
@@ -41,6 +43,10 @@ const EDGE_SCHEMA = {
     kind: KIND,
     tone: TONE,
     style: STYLE,
+    route: STR,
+    startAnchor: STR,
+    endAnchor: STR,
+    waypoints: { type: 'array' },
   },
 };
 
@@ -60,16 +66,16 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'diagram',
     description:
-      'Create/extend a diagram: auto-layout, preset styling, bound labels/arrows, groups, optional title. Defaults: target browser, workspace "default", doc "diagram", preset "default" (built-ins: dark, print, quangliz), shape box (round|ellipse|diamond|text|panel|frame; panel=rounded fillable container, frame=outline), tone neutral (primary|accent|success|warn|danger|info|violet|muted; quangliz adds pink|lime|panel), mode replace|append|create. x+y pin a node; w/h size it.',
+      'Create/extend diagram (auto-layout, presets, bound labels/arrows). nodes optional if mermaid. shape box|round|ellipse|diamond|triangle|text|panel|frame (panel=rounded fill, frame=outline). mode replace|append|create. x+y pin; w/h size.',
     inputSchema: {
       type: 'object',
-      required: ['nodes'],
       properties: {
         ...COMMON,
         preset: PRESET,
         layout: { type: 'string', enum: ['LR', 'TB', 'auto'] },
         mode: { type: 'string', enum: ['replace', 'append', 'create'] },
         title: STR,
+        mermaid: STR,
         nodes: { type: 'array', items: { $ref: '#/$defs/node' } },
         edges: { type: 'array', items: { $ref: '#/$defs/edge' } },
       },
@@ -79,7 +85,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'patch',
     description:
-      'Batch-edit by ops: add{label,shape?,tone?,group?,style?,id?,x?,y?,w?,h?}; update{id,label?,tone?,shape?,group?,style?}; connect{from,to,label?,kind?,tone?,style?,id?} (kind arrow|line|dashed|dotted|bi|elbow); remove{id|ids} (cascades); move{id,x,y} (group+reroute); restyle{id?|ids?|"all",tone?,style?}. Unknown ids -> warnings.',
+      'Ops (unknown ids -> warnings): add/update/connect/remove/move/restyle/raw/align/distribute/restack/duplicate/group/ungroup/lock/unlock/clear/snapshot/import. update{id,label?,tone?,shape?,style?,w?,h?,x?,y?,route?,locked?,props?,customData?,...}; connect{from,to,label?,kind?,route?,style?}; raw{elements,files?}; align{ids,alignment}; distribute{ids,direction}; restack{ids,direction}; duplicate{ids,offsetX?,offsetY?}; snapshot{name,action?}; import{path?|data?,mode?}.',
     inputSchema: {
       type: 'object',
       required: ['ops'],
@@ -93,12 +99,13 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'scene',
     description:
-      'Inspect a doc. detail summary(default): counts + capped nodes(id,label,shape)/edges(from,to); ids: flat ids; full: raw scene (debug). limit caps list length.',
+      'Inspect: summary(default)|ids|full|elements+filter|describe|layout|selection. filter{ids?,text?,types?,group?,frame?,bbox?,includeDeleted?}. limit caps lists.',
     inputSchema: {
       type: 'object',
       properties: {
         ...COMMON,
-        detail: { type: 'string', enum: ['summary', 'ids', 'full'] },
+        detail: { type: 'string', enum: ['summary', 'ids', 'full', 'elements', 'describe', 'layout', 'selection'] },
+        filter: { type: 'object' },
         limit: { type: 'integer', minimum: 1, maximum: 1000 },
       },
     },
@@ -106,27 +113,32 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'export',
     description:
-      'Export a doc; metadata only. format md=.excalidraw.md, png/svg=headless render (bundled fonts). path workspace-relative (default exports/<doc>.<format>); scale 1-4; padding px.',
+      'Export metadata-only: md|json|png|svg; png/svg headless (bundled fonts). path workspace-relative; scale 1-4; padding; dark; embedScene(PNG); systemFonts; compressed(md); ids|frameId scope.',
     inputSchema: {
       type: 'object',
       required: ['format'],
       properties: {
         ...COMMON,
-        format: { type: 'string', enum: ['md', 'png', 'svg'] },
+        format: { type: 'string', enum: ['md', 'png', 'svg', 'json'] },
         path: STR,
         scale: { type: 'number', minimum: 1, maximum: 4 },
         padding: { type: 'number', minimum: 0, maximum: 200 },
+        dark: BOOL,
+        embedScene: BOOL,
+        systemFonts: BOOL,
+        compressed: BOOL,
+        ids: IDS,
+        frameId: STR,
       },
     },
   },
   {
     name: 'open',
-    description:
-      'Open live: browser returns canvas URL; obsidian asks the connected vault plugin to open/create the note; both does both.',
+    description: 'Open live: browser URL, obsidian note, both. view{fit?,ids?,zoom?,scrollX?,scrollY?} applies to live clients.',
     inputSchema: {
       type: 'object',
       required: ['target'],
-      properties: { ...COMMON },
+      properties: { ...COMMON, view: { type: 'object' } },
     },
   },
 ];
@@ -154,9 +166,19 @@ export function validateToolArgs(name: string, args: unknown): Record<string, an
   if (a.target !== undefined && !['browser', 'obsidian', 'both'].includes(a.target)) {
     throw new ToolError('invalid_input', 'target must be browser, obsidian or both');
   }
+  const optBool = (key: string) => {
+    if (a[key] !== undefined && typeof a[key] !== 'boolean') throw new ToolError('invalid_input', `${key} must be a boolean`);
+  };
   switch (name) {
     case 'diagram': {
-      if (!Array.isArray(a.nodes)) throw new ToolError('invalid_input', 'nodes is required and must be an array');
+      if (a.mermaid !== undefined) {
+        if (typeof a.mermaid !== 'string' || a.mermaid.trim().length === 0 || a.mermaid.length > 200_000) {
+          throw new ToolError('invalid_input', 'mermaid must be a non-empty string (max 200000 chars)');
+        }
+      } else if (!Array.isArray(a.nodes)) {
+        throw new ToolError('invalid_input', 'nodes is required unless mermaid is provided');
+      }
+      if (a.nodes !== undefined && !Array.isArray(a.nodes)) throw new ToolError('invalid_input', 'nodes must be an array');
       if (a.edges !== undefined && !Array.isArray(a.edges)) throw new ToolError('invalid_input', 'edges must be an array');
       if (a.layout !== undefined && !['LR', 'TB', 'auto'].includes(a.layout)) throw new ToolError('invalid_input', 'layout must be LR, TB or auto');
       if (a.mode !== undefined && !['replace', 'append', 'create'].includes(a.mode)) throw new ToolError('invalid_input', 'mode must be replace, append or create');
@@ -168,19 +190,54 @@ export function validateToolArgs(name: string, args: unknown): Record<string, an
       return a;
     }
     case 'scene': {
-      if (a.detail !== undefined && !['summary', 'ids', 'full'].includes(a.detail)) throw new ToolError('invalid_input', 'detail must be summary, ids or full');
+      if (a.detail !== undefined && !['summary', 'ids', 'full', 'elements', 'describe', 'layout', 'selection'].includes(a.detail)) {
+        throw new ToolError('invalid_input', 'detail must be summary, ids, full, elements, describe, layout or selection');
+      }
       if (a.limit !== undefined && (typeof a.limit !== 'number' || !Number.isFinite(a.limit) || a.limit < 1 || a.limit > 1000)) throw new ToolError('invalid_input', 'limit must be a number in [1, 1000]');
+      if (a.filter !== undefined && (typeof a.filter !== 'object' || a.filter === null || Array.isArray(a.filter))) throw new ToolError('invalid_input', 'filter must be an object');
       return a;
     }
     case 'export': {
-      if (!['md', 'png', 'svg'].includes(a.format)) throw new ToolError('invalid_input', 'format must be md, png or svg');
+      if (!['md', 'png', 'svg', 'json'].includes(a.format)) throw new ToolError('invalid_input', 'format must be md, png, svg or json');
       if (a.path !== undefined && (typeof a.path !== 'string' || a.path.length === 0 || a.path.length > 300)) throw new ToolError('invalid_input', 'path must be a non-empty workspace-relative string');
       if (a.scale !== undefined && (typeof a.scale !== 'number' || !Number.isFinite(a.scale) || a.scale < 1 || a.scale > 4)) throw new ToolError('invalid_input', 'scale must be a number in [1, 4]');
       if (a.padding !== undefined && (typeof a.padding !== 'number' || !Number.isFinite(a.padding) || a.padding < 0 || a.padding > 200)) throw new ToolError('invalid_input', 'padding must be a number in [0, 200]');
+      optBool('dark');
+      optBool('embedScene');
+      optBool('systemFonts');
+      optBool('compressed');
+      if (a.compressed !== undefined && a.format !== 'md') throw new ToolError('invalid_input', 'compressed is only supported for md exports');
+      if (a.ids !== undefined) {
+        if (!Array.isArray(a.ids) || a.ids.length === 0 || a.ids.length > 500 || a.ids.some((id: unknown) => typeof id !== 'string' || id.length === 0 || id.length > 200)) {
+          throw new ToolError('invalid_input', 'ids must be a non-empty array of element ids (max 500)');
+        }
+      }
+      if (a.frameId !== undefined && (typeof a.frameId !== 'string' || a.frameId.length === 0 || a.frameId.length > 200)) {
+        throw new ToolError('invalid_input', 'frameId must be a non-empty string');
+      }
+      if (a.ids !== undefined && a.frameId !== undefined) throw new ToolError('invalid_input', 'ids and frameId are mutually exclusive');
+      if (a.embedScene === true && a.format !== 'png') throw new ToolError('invalid_input', 'embedScene is only supported for png exports');
       return a;
     }
     case 'open': {
       if (!['browser', 'obsidian', 'both'].includes(a.target)) throw new ToolError('invalid_input', 'target is required and must be browser, obsidian or both');
+      if (a.view !== undefined) {
+        if (typeof a.view !== 'object' || a.view === null || Array.isArray(a.view)) throw new ToolError('invalid_input', 'view must be an object');
+        const allowed = new Set(['fit', 'ids', 'zoom', 'scrollX', 'scrollY']);
+        for (const key of Object.keys(a.view)) if (!allowed.has(key)) throw new ToolError('invalid_input', `view.${key} is not supported (use fit, ids, zoom, scrollX, scrollY)`);
+        if (a.view.fit !== undefined && typeof a.view.fit !== 'boolean') throw new ToolError('invalid_input', 'view.fit must be a boolean');
+        if (a.view.ids !== undefined) {
+          if (!Array.isArray(a.view.ids) || a.view.ids.length === 0 || a.view.ids.length > 500 || a.view.ids.some((id: unknown) => typeof id !== 'string' || id.length === 0 || id.length > 200)) {
+            throw new ToolError('invalid_input', 'view.ids must be a non-empty array of element ids (max 500)');
+          }
+        }
+        if (a.view.zoom !== undefined && (typeof a.view.zoom !== 'number' || !Number.isFinite(a.view.zoom) || a.view.zoom < 0.05 || a.view.zoom > 30)) {
+          throw new ToolError('invalid_input', 'view.zoom must be a number in [0.05, 30]');
+        }
+        for (const key of ['scrollX', 'scrollY'] as const) {
+          if (a.view[key] !== undefined && (typeof a.view[key] !== 'number' || !Number.isFinite(a.view[key]))) throw new ToolError('invalid_input', `view.${key} must be a finite number`);
+        }
+      }
       return a;
     }
     default:

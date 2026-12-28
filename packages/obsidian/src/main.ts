@@ -125,6 +125,9 @@ export default class ExcalidrawMcpPlugin extends Plugin {
   private messageChain: Promise<void> = Promise.resolve();
   private retryTimer: number | null = null;
   private heartbeatTimer: number | null = null;
+  private selectionTimer: number | null = null;
+  private lastSelectionSig = '';
+  private lastCertNoticeAt = 0;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -383,6 +386,7 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    this.stopSelectionPolling();
     this.reconnecting = false;
     this.connected = false;
     this.subscribedDoc = null;
@@ -432,6 +436,14 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       if (!data?.ticket) throw new Error('missing ticket in response');
       ticket = data.ticket;
     } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/cert|tls|ssl|self.?signed|ERR_CERT/i.test(message) && Date.now() - this.lastCertNoticeAt > 60_000) {
+        this.lastCertNoticeAt = Date.now();
+        new Notice(
+          `Excalidraw MCP: TLS certificate not trusted (${message.slice(0, 120)}). Obsidian/Electron uses the OS trust store: use a CA-trusted certificate (mkcert/internal CA) and trust its root, or install the server cert as a trusted root. NODE_EXTRA_CA_CERTS affects only Node clients, not Obsidian.`,
+          12000,
+        );
+      }
       this.setConnected(false);
       this.scheduleReconnect();
       return;
@@ -459,6 +471,7 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       sock.send(encodeWsMessage(hello));
       this.setConnected(true);
       this.startHeartbeat();
+      this.startSelectionPolling();
       void this.afterConnected();
     };
     sock.onmessage = (ev) => {
@@ -475,6 +488,7 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       if (this.socket !== sock) return;
       this.socket = null;
       this.stopHeartbeat();
+      this.stopSelectionPolling();
       this.inFlight = false;
       this.setConnected(false);
       this.scheduleReconnect();
@@ -500,6 +514,49 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+  }
+
+  private stopSelectionPolling(): void {
+    if (this.selectionTimer !== null) {
+      window.clearInterval(this.selectionTimer);
+      this.selectionTimer = null;
+    }
+    this.lastSelectionSig = '';
+  }
+
+  private startSelectionPolling(): void {
+    this.stopSelectionPolling();
+    this.selectionTimer = window.setInterval(() => {
+      const sock = this.socket;
+      if (!sock || sock.readyState !== WebSocket.OPEN || !this.subscribedDoc) return;
+      const view = this.findViewForPath(this.notePathForDoc(this.subscribedDoc));
+      if (!view) return;
+      let api = view.excalidrawAPI;
+      if (!api) {
+        const ea = this.getEa();
+        if (ea?.getExcalidrawAPI) {
+          try {
+            const tv = ea.setView ? ea.setView(view) : ea.targetView;
+            api = tv?.excalidrawAPI ?? ea.getExcalidrawAPI() ?? undefined;
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      if (!api || typeof api.getAppState !== 'function') return;
+      try {
+        const st = api.getAppState() as Record<string, any>;
+        const selected = (st?.selectedElementIds ?? {}) as Record<string, boolean>;
+        const ids = Object.keys(selected).filter((id) => selected[id]).sort();
+        const sig = ids.join(',');
+        if (sig !== this.lastSelectionSig) {
+          this.lastSelectionSig = sig;
+          this.send({ type: 'selection', ids });
+        }
+      } catch {
+        /* ignore transient view state */
+      }
+    }, 600);
   }
 
   private scheduleReconnect(): void {
@@ -570,6 +627,7 @@ export default class ExcalidrawMcpPlugin extends Plugin {
     this.rev = 0;
     this.etag = '';
     this.lastKnownFp = '';
+    this.lastSelectionSig = '';
     this.pendingUpdate = null;
     this.inFlight = false;
     this.send({ type: 'subscribe', doc: target.doc, target: 'obsidian' });
@@ -652,10 +710,88 @@ export default class ExcalidrawMcpPlugin extends Plugin {
         }
         break;
       }
+      case 'viewport':
+        await this.onViewport(msg as Extract<ServerMessage, { type: 'viewport' }>);
+        break;
       case 'pong':
         break;
       default:
         break;
+    }
+  }
+
+  private async onViewport(msg: Extract<ServerMessage, { type: 'viewport' }>): Promise<void> {
+    const doc = this.subscribedDoc;
+    const view = doc ? this.findViewForPath(this.notePathForDoc(doc)) : null;
+    let api = view?.excalidrawAPI;
+    if (!api && view) {
+      const ea = this.getEa();
+      if (ea?.getExcalidrawAPI) {
+        try {
+          const tv = ea.setView ? ea.setView(view) : ea.targetView;
+          api = tv?.excalidrawAPI ?? ea.getExcalidrawAPI() ?? undefined;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (!api || typeof api.updateScene !== 'function') {
+      this.send({ type: 'viewport-result', reqId: msg.reqId, ok: false, error: 'no-open-view' });
+      return;
+    }
+    try {
+      const viewReq = msg.view ?? {};
+      let ok = false;
+      let error: string | undefined;
+      let handled = false;
+      const allElements = (api.getSceneElements?.() ?? []).filter((e) => e && !e.isDeleted);
+      if (Array.isArray(viewReq.ids) && viewReq.ids.length > 0) {
+        const want = new Set(viewReq.ids);
+        const elements = allElements.filter((e) => want.has(e.id));
+        if (elements.length === 0) {
+          error = 'ids-not-found';
+        } else {
+          const selectedElementIds: Record<string, boolean> = {};
+          for (const el of elements) selectedElementIds[el.id] = true;
+          api.updateScene({ appState: { selectedElementIds } });
+          api.scrollToContent?.(elements, { fitToContent: true });
+          ok = true;
+          handled = true;
+        }
+      }
+      if (viewReq.fit === true && !handled && !error) {
+        api.scrollToContent?.(allElements, { fitToContent: true });
+        ok = true;
+        handled = true;
+      }
+      const appStatePatch: Record<string, unknown> = {};
+      if (typeof viewReq.scrollX === 'number') appStatePatch.scrollX = viewReq.scrollX;
+      if (typeof viewReq.scrollY === 'number') appStatePatch.scrollY = viewReq.scrollY;
+      if (typeof viewReq.zoom === 'number') {
+        const st = (api.getAppState?.() ?? {}) as Record<string, any>;
+        const oldZoom = st?.zoom?.value ?? 1;
+        if (typeof viewReq.scrollX !== 'number' && typeof viewReq.scrollY !== 'number' && st?.width && st?.height) {
+          const wx = (st.scrollX ?? 0) + st.width / (2 * (oldZoom || 1));
+          const wy = (st.scrollY ?? 0) + st.height / (2 * (oldZoom || 1));
+          appStatePatch.scrollX = wx - st.width / (2 * viewReq.zoom);
+          appStatePatch.scrollY = wy - st.height / (2 * viewReq.zoom);
+        }
+        appStatePatch.zoom = { value: viewReq.zoom };
+      }
+      if (Object.keys(appStatePatch).length > 0) {
+        api.updateScene({ appState: appStatePatch });
+        ok = true;
+        handled = true;
+      }
+      if (!handled && !error) ok = true;
+      this.send({ type: 'viewport-result', reqId: msg.reqId, ok, ...(error ? { error } : {}) });
+    } catch (err) {
+      this.send({
+        type: 'viewport-result',
+        reqId: msg.reqId,
+        ok: false,
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 200),
+      });
     }
   }
 

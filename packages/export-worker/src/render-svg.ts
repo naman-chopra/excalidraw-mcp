@@ -4,6 +4,7 @@
 import rough from 'roughjs';
 import type { Options as RoughOptions, Drawable, PathInfo } from 'roughjs/bin/core';
 import {
+  darkenScene,
   getFontMetric,
   normalizeFontFamily,
   sceneBounds,
@@ -23,6 +24,12 @@ export interface SvgRenderOptions {
   maxDimension?: number;
   /** Optional extra font directory for embedding. */
   fontsDir?: string;
+  /** Apply Excalidraw-like dark mode color transform and dark background. */
+  dark?: boolean;
+  /** Export clip rectangle in scene coordinates (e.g. a frame's bounds). */
+  clip?: { x: number; y: number; w: number; h: number };
+  /** System-font fallback: true = force, false = disable, undefined = auto on non-Latin text. */
+  systemFonts?: boolean;
 }
 
 export interface SvgRenderResult {
@@ -163,7 +170,7 @@ function renderShape(el: ExcalElement, out: string[], warnings: string[]): void 
   const gen = newRough();
   let drawable: Drawable;
   const opts = roughOptions(el, stroke, fill);
-  if (el.type === 'rectangle' || el.type === 'embeddable' || el.type === 'iframe' || el.type === 'magicframe') {
+  if (el.type === 'rectangle') {
     const r = cornerRadius(el);
     if (r > 0 && gen.path) {
       try {
@@ -306,10 +313,18 @@ interface ArrowMaskInfo {
 interface RenderContext {
   /** Bound text labels for arrow/line elements, keyed by container id. */
   arrowMasks: Map<string, ArrowMaskInfo>;
-  /** Collected <mask> definitions to emit in <defs>. */
+  /** Collected <mask>/<clipPath> definitions to emit in <defs>. */
   defs: string[];
   /** Viewport rectangle in scene coordinates, used for the mask's visible area. */
   view: { x: number; y: number; width: number; height: number };
+  /** Frame elements by id for clipping frame children. */
+  frames: Map<string, ExcalElement>;
+  /** Allocated clipPath ids for frame ids. */
+  frameClipIds: Map<string, string>;
+  /** Include fallback system font families for non-Latin text. */
+  fallbackFonts: boolean;
+  /** Counter for image crop clipPath ids. */
+  imageClipSeq: number;
 }
 
 function renderLinear(el: ExcalElement, out: string[], warnings: string[], ctx: RenderContext): void {
@@ -331,7 +346,11 @@ function renderLinear(el: ExcalElement, out: string[], warnings: string[], ctx: 
   const gen = newRough();
   const opts = roughOptions(el, stroke, 'transparent');
   opts.fill = undefined;
-  const drawable = abs.length === 2 ? gen.line(abs[0]![0], abs[0]![1], abs[1]![0], abs[1]![1], opts) : gen.linearPath(abs, opts);
+  let drawable: Drawable;
+  const curved = el.roundness != null && el.elbowed !== true && abs.length >= 3;
+  if (abs.length === 2) drawable = gen.line(abs[0]![0], abs[0]![1], abs[1]![0], abs[1]![1], opts);
+  else if (curved) drawable = gen.curve(abs, opts);
+  else drawable = gen.linearPath(abs, opts);
   const pieces: string[] = [pathsToSvg(gen.toPaths(drawable), stroke, '', dashFor(el.strokeStyle, sw))];
   // Arrowheads (drawn crisply; Excalidraw's arrowheads are not sketched).
   const headBase = 10 + sw * 2;
@@ -371,13 +390,85 @@ function renderLinear(el: ExcalElement, out: string[], warnings: string[], ctx: 
   void warnings;
 }
 
-function renderText(el: ExcalElement, out: string[]): void {
-  const raw = typeof el.text === 'string' ? el.text : typeof el.originalText === 'string' ? el.originalText : '';
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => {
+      const cp = parseInt(h, 16);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, d) => {
+      const cp = parseInt(d, 10);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+const LATEX_SYMBOLS: Record<string, string> = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ',
+  pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  times: '×', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠',
+  approx: '≈', equiv: '≡', infty: '∞', sum: '∑', prod: '∏', int: '∫', partial: '∂', nabla: '∇',
+  to: '→', rightarrow: '→', leftarrow: '←', leftrightarrow: '↔', Rightarrow: '⇒', Leftarrow: '⇐',
+  cdots: '…', ldots: '…', dots: '…', cdot: '·', quad: ' ', qquad: '  ', in: '∈', notin: '∉',
+  subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩', forall: '∀', exists: '∃', land: '∧', lor: '∨',
+  langle: '⟨', rangle: '⟩', lceil: '⌈', rceil: '⌉', lfloor: '⌊', rfloor: '⌋',
+};
+
+function latexToPlain(expr: string): string {
+  let s = expr.trim();
+  // frac{a}{b} -> (a)/(b), \sqrt{x} -> √(x)
+  for (let i = 0; i < 8; i++) {
+    const next = s
+      .replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)')
+      .replace(/\\sqrt\s*\{([^{}]*)\}/g, '√($1)')
+      .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}/g, '$1');
+    if (next === s) break;
+    s = next;
+  }
+  s = s.replace(/\\left|\\right/g, '');
+  s = s.replace(/\\([A-Za-z]+)/g, (_m, name: string) => LATEX_SYMBOLS[name] ?? name);
+  s = s.replace(/\\([^A-Za-z])/g, '$1');
+  s = s.replace(/[{}]/g, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function renderableRichText(raw: string): { text: string; bold: boolean } {
+  let s = raw.replace(/\r\n?/g, '\n');
+  const bold = /<(?:b|strong)\b[^>]*>|\*\*[^*]+\*\*/i.test(s);
+  s = s.replace(/<br\s*\/?>/gi, '\n');
+  // Strip only known rich-text markup tags; literal angle brackets in text stay literal.
+  s = s.replace(/<\/?(?:b|strong|i|em|u|s|del|span|div|p|sub|sup|mark|code|a|font)(?:\s[^<>]*)?\/?>/gi, '');
+  s = decodeHtmlEntities(s);
+  // LaTeX delimiters are rendered as cleaned plain text (raw source stays in the scene JSON).
+  if (s.includes('$')) {
+    s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_m, e) => latexToPlain(e));
+    s = s.replace(/\$([^$\n]+?)\$/g, (_m, e) => latexToPlain(e));
+  }
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '$1');
+  return { text: s, bold };
+}
+
+function renderText(el: ExcalElement, out: string[], ctx: RenderContext): void {
+  const source = typeof el.text === 'string' && el.text.length > 0
+    ? el.text
+    : typeof el.originalText === 'string' && el.originalText.length > 0
+      ? el.originalText
+      : typeof el.rawText === 'string' ? el.rawText : '';
+  const rich = renderableRichText(source);
+  const raw = rich.text;
   if (raw.length === 0) return;
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
   const fs = typeof el.fontSize === 'number' && el.fontSize > 0 ? el.fontSize : 20;
   const familyId = normalizeFontFamily(el.fontFamily);
-  const family = cssFamilyFor(familyId);
+  let family = cssFamilyFor(familyId);
+  if (ctx.fallbackFonts) family += ", 'Noto Sans', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif";
   const metric = getFontMetric(familyId);
   const ascentEm = metric.unitsPerEm > 0 ? metric.ascender / metric.unitsPerEm : 0.9;
   const lineHeightEm = typeof el.lineHeight === 'number' && el.lineHeight > 0 ? el.lineHeight : metric.lineHeight;
@@ -393,7 +484,7 @@ function renderText(el: ExcalElement, out: string[]): void {
     anchorX = el.x + Math.abs(el.width);
     textAnchor = 'end';
   }
-  const weight = typeof el.fontWeight === 'number' && el.fontWeight >= 600 ? 700 : 400;
+  const weight = (typeof el.fontWeight === 'number' && el.fontWeight >= 600) || rich.bold ? 700 : 400;
   // Only an explicit non-transparent text backgroundColor paints a box behind
   // the text (plain arrow labels stay plain text, with no canvas-colored mask).
   const ownBg = el.backgroundColor && !isTransparentColor(el.backgroundColor) ? el.backgroundColor : undefined;
@@ -425,7 +516,7 @@ function renderFrame(el: ExcalElement, out: string[]): void {
   );
 }
 
-function renderImage(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[]): void {
+function renderImage(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[], ctx: RenderContext): void {
   const fileId = typeof el.fileId === 'string' ? el.fileId : undefined;
   const file = fileId ? scene.files?.[fileId] : undefined;
   const dataURL = file && typeof file.dataURL === 'string' ? file.dataURL : undefined;
@@ -433,9 +524,69 @@ function renderImage(el: ExcalElement, out: string[], scene: ExcalScene, warning
     warnings.push(`image-missing-file:${el.id}`);
     return;
   }
+  const x = Math.min(el.x, el.x + el.width);
+  const y = Math.min(el.y, el.y + el.height);
+  const w = Math.max(1, Math.abs(el.width));
+  const h = Math.max(1, Math.abs(el.height));
+  const crop = (el as { crop?: unknown }).crop;
+  if (crop && typeof crop === 'object' && !Array.isArray(crop)) {
+    const c = crop as Record<string, unknown>;
+    const cx = Number(c.x);
+    const cy = Number(c.y);
+    const cw = Number(c.width);
+    const ch = Number(c.height);
+    const nw = Number(c.naturalWidth);
+    const nh = Number(c.naturalHeight);
+    if ([cx, cy, cw, ch, nw, nh].every(Number.isFinite) && cw > 0 && ch > 0 && nw > 0 && nh > 0) {
+      // Map the crop rectangle (natural image pixels) onto the element box and clip.
+      const sx = w / cw;
+      const sy = h / ch;
+      const clipId = `exm-image-clip-${++ctx.imageClipSeq}`;
+      ctx.defs.push(
+        `<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}"/></clipPath>`,
+      );
+      const dx = x - cx * sx;
+      const dy = y - cy * sy;
+      out.push(
+        `<g clip-path="url(#${clipId})"><image x="${num(dx)}" y="${num(dy)}" width="${num(nw * sx)}" height="${num(nh * sy)}" href="${escXml(dataURL)}" preserveAspectRatio="none"/></g>`,
+      );
+      return;
+    }
+  }
+  out.push(`<image x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" href="${escXml(dataURL)}" preserveAspectRatio="none"/>`);
+}
+
+/** True when any text element contains characters outside common Latin/Greek ranges. */
+export const NON_LATIN_RE = /[\u0370-\u052F\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0E7F\u1100-\u11FF\u2E80-\u9FFF\uA960-\uA97F\uAC00-\uD7AF\uF900-\uFAFF\u{1F000}-\u{1FAFF}]/u;
+
+export function sceneHasNonLatin(scene: ExcalScene): boolean {
+  for (const el of scene.elements ?? []) {
+    if (!el || el.isDeleted === true || el.type !== 'text') continue;
+    const raw = [el.text, el.originalText, el.rawText].filter((v) => typeof v === 'string').join('\n');
+    if (NON_LATIN_RE.test(raw)) return true;
+  }
+  return false;
+}
+
+function renderUnsupportedEmbed(el: ExcalElement, out: string[], warnings: string[]): void {
+  warnings.push(`unsupported-element:${el.type}`);
   const w = Math.abs(el.width);
   const h = Math.abs(el.height);
-  out.push(`<image x="${num(el.x)}" y="${num(el.y)}" width="${num(w)}" height="${num(h)}" href="${escXml(dataURL)}" preserveAspectRatio="none"/>`);
+  const x = w < 0 ? el.x + w : el.x;
+  const y = h < 0 ? el.y + h : el.y;
+  const stroke = el.strokeColor && !isTransparentColor(el.strokeColor) ? el.strokeColor : '#868e96';
+  const fill = el.backgroundColor && !isTransparentColor(el.backgroundColor) ? el.backgroundColor : '#f1f3f5';
+  const cw = Math.max(1, w);
+  const ch = Math.max(1, h);
+  out.push(
+    `<rect x="${num(x)}" y="${num(y)}" width="${num(cw)}" height="${num(ch)}" rx="4" fill="${escXml(fill)}" stroke="${escXml(stroke)}" stroke-width="1.5" stroke-dasharray="6 5"/>`,
+  );
+  const link = typeof (el as { link?: unknown }).link === 'string' ? String((el as { link?: unknown }).link).trim() : '';
+  const label = el.type === 'embeddable' && link.length > 0 ? `${el.type}: ${link.slice(0, 80)}` : el.type;
+  const fs = Math.min(14, Math.max(9, ch / 4));
+  out.push(
+    `<text x="${num(x + cw / 2)}" y="${num(y + ch / 2 + fs * 0.35)}" font-family="Liberation Sans, sans-serif" font-size="${num(fs)}" fill="${escXml(stroke)}" text-anchor="middle">${escXml(label)}</text>`,
+  );
 }
 
 function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[], ctx: RenderContext): void {
@@ -447,11 +598,13 @@ function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warni
     case 'rectangle':
     case 'ellipse':
     case 'diamond':
+    case 'triangle':
+      renderShape(el, inner, warnings);
+      break;
     case 'embeddable':
     case 'iframe':
     case 'magicframe':
-    case 'triangle':
-      renderShape(el, inner, warnings);
+      renderUnsupportedEmbed(el, inner, warnings);
       break;
     case 'line':
     case 'arrow':
@@ -461,13 +614,13 @@ function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warni
       renderLinear(el, inner, warnings, ctx);
       break;
     case 'text':
-      renderText(el, inner);
+      renderText(el, inner, ctx);
       break;
     case 'frame':
       renderFrame(el, inner);
       break;
     case 'image':
-      renderImage(el, inner, scene, warnings);
+      renderImage(el, inner, scene, warnings, ctx);
       break;
     case 'selection':
     case 'magicframe-placeholder':
@@ -480,39 +633,75 @@ function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warni
   const rot = deg(el.angle);
   const opacityAttr = opacityPct < 100 ? ` opacity="${num(opacityPct / 100)}"` : '';
   const innerStr = inner.join('');
+  let content: string;
   if (rot !== 0) {
     const cx = el.x + Math.abs(el.width) / 2;
     const cy = el.y + Math.abs(el.height) / 2;
-    out.push(`<g transform="rotate(${num(rot)} ${num(cx)} ${num(cy)})"${opacityAttr}>${innerStr}</g>`);
+    content = `<g transform="rotate(${num(rot)} ${num(cx)} ${num(cy)})"${opacityAttr}>${innerStr}</g>`;
   } else if (opacityPct < 100) {
-    out.push(`<g${opacityAttr}>${innerStr}</g>`);
+    content = `<g${opacityAttr}>${innerStr}</g>`;
   } else {
-    out.push(innerStr);
+    content = innerStr;
   }
+  // Frame children are clipped to the frame rectangle in scene coordinates.
+  const frame = typeof el.frameId === 'string' ? ctx.frames.get(el.frameId) : undefined;
+  if (frame) {
+    let clipId = ctx.frameClipIds.get(frame.id);
+    if (!clipId) {
+      clipId = `exm-frame-clip-${ctx.frameClipIds.size + 1}`;
+      ctx.frameClipIds.set(frame.id, clipId);
+      const fx = Math.min(frame.x, frame.x + Math.abs(frame.width));
+      const fy = Math.min(frame.y, frame.y + Math.abs(frame.height));
+      ctx.defs.push(
+        `<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><rect x="${num(fx)}" y="${num(fy)}" width="${num(Math.abs(frame.width))}" height="${num(Math.abs(frame.height))}"/></clipPath>`,
+      );
+    }
+    content = `<g clip-path="url(#${clipId})">${content}</g>`;
+  }
+  out.push(content);
 }
 
-export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = {}): SvgRenderResult {
+export function renderSceneToSvg(sceneInput: ExcalScene, options: SvgRenderOptions = {}): SvgRenderResult {
   const warnings: string[] = [];
   const padding = Math.max(0, Math.min(4000, options.padding ?? 24));
   const maxDim = Math.max(256, options.maxDimension ?? 16_384);
+  const scene = options.dark ? darkenScene(sceneInput) : sceneInput;
   const elements = (scene.elements ?? []).filter((e) => e && e.isDeleted !== true);
-  const bounds = sceneBounds(elements);
+  const hasNonLatin = sceneHasNonLatin(scene);
+  const fallbackFonts = hasNonLatin && options.systemFonts !== false;
+  if (hasNonLatin) {
+    if (options.systemFonts === false) warnings.push('font-fallback:disabled');
+    else warnings.push('nondeterministic:system-fonts');
+  } else if (options.systemFonts === true) {
+    warnings.push('nondeterministic:system-fonts');
+  }
+  const clip = options.clip && ['x', 'y', 'w', 'h'].every((k) => typeof (options.clip as any)[k] === 'number' && Number.isFinite((options.clip as any)[k])) ? options.clip : undefined;
+  const bounds = clip ? { x: clip.x, y: clip.y, w: clip.w, h: clip.h } : sceneBounds(elements);
   const bgRaw = options.background ?? scene.appState?.viewBackgroundColor ?? '#ffffff';
-  const background = bgRaw && !isTransparentColor(bgRaw) ? bgRaw : '#ffffff';
+  const background = options.dark
+    ? ((bgRaw && !isTransparentColor(bgRaw) ? bgRaw : '#ffffff'))
+    : bgRaw && !isTransparentColor(bgRaw) ? bgRaw : '#ffffff';
 
   let minX: number, minY: number, w: number, h: number;
-  if (!bounds || elements.length === 0) {
+  if (!bounds || (elements.length === 0 && !clip)) {
     minX = 0;
     minY = 0;
     w = 480;
     h = 240;
   } else {
-    // Arrowheads may extend slightly beyond raw geometry; pad handles most of it.
-    const extra = 12;
-    minX = bounds.x - extra;
-    minY = bounds.y - extra;
-    w = Math.max(1, bounds.w + extra * 2);
-    h = Math.max(1, bounds.h + extra * 2);
+    if (clip) {
+      minX = bounds.x;
+      minY = bounds.y;
+      w = Math.max(1, bounds.w);
+      h = Math.max(1, bounds.h);
+    } else {
+      // Arrowheads may extend slightly beyond raw geometry; pad handles most of it.
+      const extra = 12;
+      minX = bounds.x - extra;
+      minY = bounds.y - extra;
+      w = Math.max(1, bounds.w + extra * 2);
+      h = Math.max(1, bounds.h + extra * 2);
+    }
   }
   const desiredW = Math.max(1, Math.ceil(w + padding * 2));
   const desiredH = Math.max(1, Math.ceil(h + padding * 2));
@@ -560,11 +749,22 @@ export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = 
   }
 
   const defs: string[] = [];
+  const frames = new Map<string, ExcalElement>();
+  for (const el of elements) if (el.type === 'frame' && typeof el.id === 'string') frames.set(el.id, el);
   const ctx: RenderContext = {
     arrowMasks,
     defs,
     view: { x: minX - padding, y: minY - padding, width: vbW, height: vbH },
+    frames,
+    frameClipIds: new Map(),
+    fallbackFonts,
+    imageClipSeq: 0,
   };
+  if (clip) {
+    defs.push(
+      `<clipPath id="exm-export-clip" clipPathUnits="userSpaceOnUse"><rect x="${num(clip.x)}" y="${num(clip.y)}" width="${num(clip.w)}" height="${num(clip.h)}"/></clipPath>`,
+    );
+  }
   const body: string[] = [];
   // Bound labels that appear before their arrow in the element list are deferred
   // so the label text always renders on top of its container.
@@ -589,6 +789,9 @@ export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = 
   const embed = options.embedFonts !== false;
   const style = embed ? `<style>${embeddedFontCss(options.fontsDir ?? fontsDir())}</style>` : '';
   const defsSvg = defs.length ? `<defs>${defs.join('')}</defs>` : '';
+  const bodySvg = clip
+    ? `<g clip-path="url(#exm-export-clip)" stroke-linecap="round" stroke-linejoin="round">${body.join('\n')}</g>`
+    : `<g stroke-linecap="round" stroke-linejoin="round">${body.join('\n')}</g>`;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${outW}" height="${outH}" ` +
     `viewBox="${num(minX - padding)} ${num(minY - padding)} ${num(vbW)} ${num(vbH)}" ` +
@@ -596,7 +799,7 @@ export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = 
     `${style}` +
     `${defsSvg}` +
     `<rect x="${num(minX - padding)}" y="${num(minY - padding)}" width="${num(vbW)}" height="${num(vbH)}" fill="${escXml(background)}"/>` +
-    `<g stroke-linecap="round" stroke-linejoin="round">${body.join('\n')}</g>` +
+    bodySvg +
     `</svg>\n`;
 
   // Dedupe warnings, keep order, cap.

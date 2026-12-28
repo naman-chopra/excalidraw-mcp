@@ -17,6 +17,9 @@ export interface RenderRequest {
   padding?: number;
   background?: string;
   embedFonts?: boolean;
+  dark?: boolean;
+  clip?: { x: number; y: number; w: number; h: number };
+  systemFonts?: boolean;
 }
 
 export interface RenderResult {
@@ -165,6 +168,9 @@ export class ExportPool {
         embedFonts: next.req.embedFonts ?? this.cfg.export.embedFonts,
         maxDimension: this.cfg.export.maxDimension,
         scaleMax: this.cfg.export.scaleMax,
+        ...(next.req.dark !== undefined ? { dark: next.req.dark } : {}),
+        ...(next.req.clip !== undefined ? { clip: next.req.clip } : {}),
+        ...(next.req.systemFonts !== undefined ? { systemFonts: next.req.systemFonts } : {}),
       },
     };
     try {
