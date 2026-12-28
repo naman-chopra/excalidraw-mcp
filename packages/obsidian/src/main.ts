@@ -22,6 +22,7 @@ import {
   type WireScene,
 } from '@excalidraw-mcp/core';
 import { ensureVaultFile } from './vault-open.ts';
+import { openNoteInExcalidraw } from './open-note.ts';
 
 interface ExcalidrawMcpSettings {
   serverUrl: string;
@@ -231,6 +232,18 @@ export default class ExcalidrawMcpPlugin extends Plugin {
   private getEa(): ExcalidrawAutomateLike | null {
     const win = window as unknown as { ExcalidrawAutomate?: ExcalidrawAutomateLike };
     return win.ExcalidrawAutomate ?? null;
+  }
+
+  /** True when the Obsidian Excalidraw plugin is enabled (or its automate API is loaded). */
+  private hasExcalidrawPlugin(): boolean {
+    const app = this.app as unknown as {
+      plugins?: { enabledPlugins?: Set<string> | string[]; plugins?: Record<string, unknown> };
+    };
+    const enabled = app.plugins?.enabledPlugins;
+    if (typeof (enabled as Set<string> | undefined)?.has === 'function' && (enabled as Set<string>).has('obsidian-excalidraw-plugin')) return true;
+    if (Array.isArray(enabled) && enabled.includes('obsidian-excalidraw-plugin')) return true;
+    if (app.plugins?.plugins?.['obsidian-excalidraw-plugin']) return true;
+    return !!this.getEa();
   }
 
   /** Find an open Excalidraw view for the note, if any. */
@@ -944,8 +957,16 @@ export default class ExcalidrawMcpPlugin extends Plugin {
       if (!ensured.created && ensured.waitedMs > 0) {
         console.debug(`[excalidraw-mcp] waited ${ensured.waitedMs}ms for vault to index ${notePath}`);
       }
-      const leaf = this.app.workspace.getLeaf(true);
-      await leaf.openFile(ensured.file, { active: true });
+      const opened = await openNoteInExcalidraw({
+        workspace: this.app.workspace,
+        file: ensured.file,
+        notePath,
+        hasExcalidrawPlugin: this.hasExcalidrawPlugin(),
+      });
+      if (opened.mode === 'fallback-open-file') {
+        if (opened.error) console.warn(`[excalidraw-mcp] Excalidraw view open failed (${opened.error}); fell back to standard note view`);
+        else console.debug(`[excalidraw-mcp] Excalidraw plugin unavailable; opened ${notePath} in standard note view`);
+      }
       this.send({ type: 'open-result', reqId: msg.reqId, ok: true });
     } catch (err) {
       this.send({ type: 'open-result', reqId: msg.reqId, ok: false, error: (err instanceof Error ? err.message : String(err)).slice(0, 200) });
