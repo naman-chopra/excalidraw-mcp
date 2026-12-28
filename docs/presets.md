@@ -9,7 +9,7 @@ A preset is a versioned JSON style sheet that `diagram` and `patch` use to turn 
 | `default` | Excalifont, hand-drawn black ink on white cards, soft blue-first accent palette, rounded boxes. | General diagrams. |
 | `dark` | Authored light-on-dark colors on a `#121212` canvas (slate strokes, dark cards, bright pastel fills). | Dark themes, slides. |
 | `print` | Liberation Sans, straight edges (`roughness: 0`), thin strokes, monochrome-friendly tones, compact padding. | Documentation, PDFs, printing. |
-| `quangliz` | Example user-style preset inspired by quangliz's obsidian-excalidraw-mcp notes: Excalifont, yctimlin/mcp_excalidraw card colors used as fills with black ink strokes and label text (see [quangliz palette](#quangliz-palette)), sketchy black arrows/ink edges (`roughness: 1`), slightly larger padding and title size. | A friendly whiteboard look. |
+| `quangliz` | Example user-style preset inspired by quangliz's obsidian-excalidraw-mcp notes: Excalifont, pastel cards with matching colored strokes and label text from the yctimlin/mcp_excalidraw palette (see [quangliz palette](#quangliz-palette)), sketchy black arrows/ink edges (`roughness: 1`), slightly larger padding and title size. | A friendly whiteboard look. |
 
 All built-in presets store `canvas.theme: "light"` and author their final rendered colors directly, so the canvas, SVG and PNG output all look the same regardless of the viewer's theme. (Excalidraw's own dark theme, if a user enables it in the editor, applies its own color inversion on top.)
 
@@ -23,24 +23,24 @@ An unknown name fails with `preset_not_found` and lists the available presets.
 
 ### quangliz palette
 
-`quangliz` (version 1.2.0) uses yctimlin's per-card colors as **fills** while every card's stroke and label text stay black ink (`#1e1e1e`); arrows and connector ink stay sketchy black (`roughness: 1`) and layout is unchanged. Tones:
+`quangliz` (version 1.2.0) pairs the yctimlin fill palette with matching colored card strokes and label text; arrows and connector ink stay sketchy black (`roughness: 1`), and layout is unchanged. Tones:
 
 | Tone | Fill | Stroke | Text | Example use |
 |---|---|---|---|---|
 | `neutral` | `#ffffff` | `#1e1e1e` | `#1e1e1e` | white card (default tone) |
-| `primary` | `#2563eb` | `#1e1e1e` | `#1e1e1e` | blue card (Vision / default blue) |
-| `accent` | `#7c3aed` | `#1e1e1e` | `#1e1e1e` | purple card (gateway) |
-| `success` | `#16a34a` | `#1e1e1e` | `#1e1e1e` | green card (Jarvis) |
-| `warn` | `#d97706` | `#1e1e1e` | `#1e1e1e` | amber card (peers) |
-| `danger` | `#dc2626` | `#1e1e1e` | `#1e1e1e` | red card (Friday) |
-| `info` | `#0284c7` | `#1e1e1e` | `#1e1e1e` | sky card (Edith) |
-| `violet` | `#9333ea` | `#1e1e1e` | `#1e1e1e` | violet card (rpi) |
-| `muted` | `#64748b` | `#1e1e1e` | `#1e1e1e` | slate card (collab) |
-| `pink` | `#db2777` | `#1e1e1e` | `#1e1e1e` | pink card (vault) |
-| `lime` | `#65a30d` | `#1e1e1e` | `#1e1e1e` | lime card (skills) |
-| `panel` | `#3b82f6` | `#1e1e1e` | `#1e1e1e` | blue panel background with black outline and label (host panel) |
+| `primary` | `#dbeafe` | `#2563eb` | `#2563eb` | blue card (Vision / default blue) |
+| `accent` | `#ede9fe` | `#7c3aed` | `#7c3aed` | lavender card (gateway) |
+| `success` | `#dcfce7` | `#16a34a` | `#16a34a` | green card (Jarvis) |
+| `warn` | `#fef3c7` | `#d97706` | `#d97706` | amber card (peers) |
+| `danger` | `#fee2e2` | `#dc2626` | `#dc2626` | red card (Friday) |
+| `info` | `#e0f2fe` | `#0284c7` | `#0284c7` | sky card (Edith) |
+| `violet` | `#f3e8ff` | `#9333ea` | `#9333ea` | purple card (rpi) |
+| `muted` | `#f1f5f9` | `#64748b` | `#64748b` | slate card (collab) |
+| `pink` | `#fce7f3` | `#db2777` | `#db2777` | pink card (vault) |
+| `lime` | `#ecfccb` | `#65a30d` | `#65a30d` | lime card (skills) |
+| `panel` | `#eff6ff` | `#3b82f6` | `#1d4ed8` | pale blue panel background and its label (host panel) |
 
-Use `tone: "pink"` for a vault node, `tone: "lime"` for skills, `tone: "violet"` for a raspberry-pi node, and `tone: "panel"` with `shape: "panel"` for a host panel. Each tone also sets `edge: "#1e1e1e"` so an arrow/connector that is given a tone (or restyled with one) still uses black ink rather than the card fill color; the preset's base `edge` style stays black and sketchy (`roughness: 1`). `shape.shapes.panel` makes `panel` nodes render as clean solid rounded containers (`roughness: 0`); their label defaults to the preset typography and can be placed top-left with `style: {textAlign: "left", verticalAlign: "top"}`. An explicit node `style.backgroundColor` overrides the tone fill. A `frame` node is a genuine Excalidraw frame (outline only) — use `panel` or `round` for filled, rounded background boxes.
+Use `tone: "pink"` for a vault node, `tone: "lime"` for skills, `tone: "violet"` for a raspberry-pi node, and `tone: "panel"` with `shape: "panel"` for a host panel. Each tone also sets `edge: "#1e1e1e"` so an arrow/connector that is given a tone (or restyled with one) still uses black ink rather than the card's stroke color; the preset's base `edge` style stays black and sketchy (`roughness: 1`). `shape.shapes.panel` makes `panel` nodes render as clean solid rounded containers (`roughness: 0`); their label defaults to the preset typography and can be placed top-left with `style: {textAlign: "left", verticalAlign: "top"}`. A `frame` node is a genuine Excalidraw frame (outline only) — use `panel` or `round` for filled, rounded background boxes.
 
 Arrow labels have no background box: `edge.label.background` is omitted, so labels are written with `backgroundColor: "transparent"` and exported plain. Set `edge.label.background` to a color in a preset to get an explicit label box.
 

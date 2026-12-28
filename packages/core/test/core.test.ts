@@ -543,28 +543,28 @@ test('summary: detail modes and list caps', () => {
   assert.ok(JSON.stringify(bigSummary).length < 4096);
 });
 
-test('quangliz preset: yctimlin card fills with black ink strokes/text and black sketchy edges', () => {
+test('quangliz preset: yctimlin fills with matching colored card strokes/text and black sketchy edges', () => {
   const q = registry.resolve('quangliz');
   const expected: Record<string, { fill: string; stroke: string; text: string }> = {
     neutral: { fill: '#ffffff', stroke: '#1e1e1e', text: '#1e1e1e' },
-    primary: { fill: '#2563eb', stroke: '#1e1e1e', text: '#1e1e1e' },
-    accent: { fill: '#7c3aed', stroke: '#1e1e1e', text: '#1e1e1e' },
-    warn: { fill: '#d97706', stroke: '#1e1e1e', text: '#1e1e1e' },
-    pink: { fill: '#db2777', stroke: '#1e1e1e', text: '#1e1e1e' },
-    success: { fill: '#16a34a', stroke: '#1e1e1e', text: '#1e1e1e' },
-    info: { fill: '#0284c7', stroke: '#1e1e1e', text: '#1e1e1e' },
-    danger: { fill: '#dc2626', stroke: '#1e1e1e', text: '#1e1e1e' },
-    muted: { fill: '#64748b', stroke: '#1e1e1e', text: '#1e1e1e' },
-    lime: { fill: '#65a30d', stroke: '#1e1e1e', text: '#1e1e1e' },
-    violet: { fill: '#9333ea', stroke: '#1e1e1e', text: '#1e1e1e' },
-    panel: { fill: '#3b82f6', stroke: '#1e1e1e', text: '#1e1e1e' },
+    primary: { fill: '#dbeafe', stroke: '#2563eb', text: '#2563eb' },
+    accent: { fill: '#ede9fe', stroke: '#7c3aed', text: '#7c3aed' },
+    warn: { fill: '#fef3c7', stroke: '#d97706', text: '#d97706' },
+    pink: { fill: '#fce7f3', stroke: '#db2777', text: '#db2777' },
+    success: { fill: '#dcfce7', stroke: '#16a34a', text: '#16a34a' },
+    info: { fill: '#e0f2fe', stroke: '#0284c7', text: '#0284c7' },
+    danger: { fill: '#fee2e2', stroke: '#dc2626', text: '#dc2626' },
+    muted: { fill: '#f1f5f9', stroke: '#64748b', text: '#64748b' },
+    lime: { fill: '#ecfccb', stroke: '#65a30d', text: '#65a30d' },
+    violet: { fill: '#f3e8ff', stroke: '#9333ea', text: '#9333ea' },
+    panel: { fill: '#eff6ff', stroke: '#3b82f6', text: '#1d4ed8' },
   };
   assert.equal(Object.keys(q.tones).length, Object.keys(expected).length);
   for (const [tone, exp] of Object.entries(expected)) {
     assert.equal(q.tones[tone]?.fill, exp.fill, `tone ${tone} fill`);
     assert.equal(q.tones[tone]?.stroke, exp.stroke, `tone ${tone} stroke`);
     assert.equal(q.tones[tone]?.text, exp.text, `tone ${tone} text`);
-    // Toned connectors stay black ink rather than inheriting the card fill color.
+    // Toned connectors stay black ink rather than inheriting the card stroke color.
     assert.equal(q.tones[tone]?.edge, '#1e1e1e', `tone ${tone} edge`);
   }
   // Edges/arrows themselves remain sketchy black ink.
@@ -584,7 +584,7 @@ test('quangliz preset: yctimlin card fills with black ink strokes/text and black
   assert.equal(registry.resolve('dark').tones.primary.stroke, '#4dabf7');
   assert.equal(registry.resolve('print').tones.primary.stroke, '#1f3a5f');
 
-  // Built-in quangliz tones map onto card fills only; strokes, label text and edges stay black.
+  // Built-in quangliz tones map onto node fills, strokes and label text; edges stay black.
   const nodes = Object.keys(expected).map((tone) => ({ id: `n-${tone}`, label: `Node ${tone}`, tone }));
   const res = buildDiagram(
     emptyScene(),
@@ -599,10 +599,8 @@ test('quangliz preset: yctimlin card fills with black ink strokes/text and black
     const el = res.scene.elements.find((e) => e.id === `n-${tone}`)!;
     assert.equal(el.backgroundColor, exp.fill, `${tone} node fill`);
     assert.equal(el.strokeColor, exp.stroke, `${tone} node stroke`);
-    assert.equal(el.strokeColor, '#1e1e1e', `${tone} node black ink stroke`);
     const bound = res.scene.elements.find((e) => e.type === 'text' && e.containerId === `n-${tone}`)!;
     assert.equal(bound.strokeColor, exp.text, `${tone} label text`);
-    assert.equal(bound.strokeColor, '#1e1e1e', `${tone} label black ink`);
   }
   const arrow = res.scene.elements.find((e) => e.id === res.edgeIds[0])!;
   assert.equal(arrow.strokeColor, '#1e1e1e', 'toned arrow stays black ink');
@@ -644,14 +642,14 @@ test('diagram: panel is a pinned rounded filled rectangle; frame stays an outlin
   const label = res.scene.elements.find((e) => e.type === 'text' && e.containerId === 'hostzone')!;
   assert.equal(label.text, 'Host PC');
   assert.equal(label.backgroundColor, 'transparent');
-  // Panel tone works without a style override: blue panel fill with black border and label.
+  // Panel tone works without a style override: blue border and dark-blue label on the pale fill.
   const panel2 = res.scene.elements.find((e) => e.id === 'panel2')!;
   assert.equal(panel2.type, 'rectangle');
   assert.deepEqual(panel2.roundness, { type: 3 });
-  assert.equal(panel2.backgroundColor, '#3b82f6');
-  assert.equal(panel2.strokeColor, '#1e1e1e');
+  assert.equal(panel2.backgroundColor, '#eff6ff');
+  assert.equal(panel2.strokeColor, '#3b82f6');
   const panel2Label = res.scene.elements.find((e) => e.type === 'text' && e.containerId === 'panel2')!;
-  assert.equal(panel2Label.strokeColor, '#1e1e1e');
+  assert.equal(panel2Label.strokeColor, '#1d4ed8');
   // Frames cannot be filled or rounded; warn and keep a clean outline.
   const frame = res.scene.elements.find((e) => e.id === 'k')!;
   assert.equal(frame.type, 'frame');
