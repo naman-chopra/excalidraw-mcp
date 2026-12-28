@@ -283,3 +283,53 @@ test('PNG: scale clamping and pixel/memory limit warnings', () => {
   const noFonts = renderSceneToPng(scene, { scale: 1, fontsDir: '/nonexistent-fonts-dir' });
   assert.ok(noFonts.png.length > 1000);
 });
+
+test('SVG: arrow labels are plain text by default; explicit label background still renders', () => {
+  const scene = diagramScene();
+  const plain = renderSceneToSvg(scene, { embedFonts: false });
+  // Only the canvas background is a <rect>; arrow labels get no white mask box.
+  assert.equal((plain.svg.match(/<rect\b/g) ?? []).length, 1, 'only the canvas background rect');
+  assert.ok(!/<rect[^>]*rx="2"/.test(plain.svg));
+  const label = scene.elements.find((e) => e.type === 'text' && (e as any).containerId === 'e1') as ExcalElement;
+  assert.ok(label, 'edge label exists');
+  assert.equal(label.backgroundColor, 'transparent');
+
+  // An explicit (non-transparent) label background is preserved and rendered.
+  label.backgroundColor = '#fff7cc';
+  const withBg = renderSceneToSvg(scene, { embedFonts: false });
+  assert.equal((withBg.svg.match(/<rect\b/g) ?? []).length, 2);
+  assert.ok(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="#fff7cc" rx="2"\/>/.test(withBg.svg));
+});
+
+test('SVG: quangliz panel exports as a rounded, filled, solid container behind its content', () => {
+  const q = registry.resolve('quangliz');
+  const res = buildDiagram(
+    emptyScene('#ffffff'),
+    {
+      nodes: [
+        {
+          id: 'hostzone',
+          label: 'Host PC',
+          shape: 'panel',
+          x: 20,
+          y: 120,
+          w: 600,
+          h: 300,
+          style: { backgroundColor: '#eff6ff', strokeColor: '#3b82f6', strokeStyle: 'solid', strokeWidth: 2, roughness: 0, fontSize: 18 },
+        },
+        { id: 'vision', label: 'Vision', tone: 'primary', x: 60, y: 200, w: 200, h: 80 },
+      ],
+      edges: [{ from: 'hostzone', to: 'vision', label: 'rw' }],
+    },
+    q,
+    1_700_000_000_000,
+  );
+  const svg = renderSceneToSvg(res.scene, { embedFonts: false }).svg;
+  assert.ok(svg.includes('fill="#eff6ff"'), 'panel fill rendered');
+  assert.ok(svg.includes('stroke="#3b82f6"'), 'panel stroke rendered');
+  assert.ok(svg.includes('fill="#dbeafe"'), 'vision tone fill rendered');
+  // No label mask box in the exported panel/edge scene (only the canvas rect).
+  assert.equal((svg.match(/<rect\b/g) ?? []).length, 1);
+  const panelPaths = (svg.match(/<path /g) ?? []).length;
+  assert.ok(panelPaths >= 3, `expected rough paths for panel+node+arrow, got ${panelPaths}`);
+});

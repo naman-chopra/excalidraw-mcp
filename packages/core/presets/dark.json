@@ -32,6 +32,7 @@
       "round": { "roundness": { "type": 3 } },
       "ellipse": { "roundness": null },
       "diamond": { "roundness": { "type": 2 } },
+      "panel": { "roughness": 0, "strokeStyle": "solid" },
       "frame": { "roughness": 0, "strokeStyle": "dashed", "backgroundColor": "transparent" }
     }
   },

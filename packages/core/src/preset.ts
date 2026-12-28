@@ -173,6 +173,7 @@ export function parsePreset(raw: unknown, source = 'preset'): Preset {
       reqNumber(raw.edge.label, 'fontFamily', errors, 1, 9);
       reqNumber(raw.edge.label, 'fontSize', errors, 4, 200);
       reqString(raw.edge.label, 'color', errors, true);
+      if (raw.edge.label.background !== undefined) reqString(raw.edge.label, 'background', errors, true);
     }
     if (raw.edge.kinds !== undefined) {
       if (!isObj(raw.edge.kinds)) errors.push('edge.kinds: expected object keyed by kind');

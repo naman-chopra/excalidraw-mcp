@@ -92,7 +92,7 @@ function makeArrowLabel(arrow: ExcalElement, label: string, preset: Preset, used
     height: round2(block.height),
     angle: 0,
     strokeColor: lbl.color,
-    backgroundColor: 'transparent',
+    backgroundColor: lbl.background ?? 'transparent',
     fillStyle: 'solid',
     strokeWidth: 1,
     strokeStyle: 'solid',

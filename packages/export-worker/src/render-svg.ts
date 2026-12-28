@@ -333,7 +333,7 @@ function renderLinear(el: ExcalElement, out: string[], warnings: string[]): void
   void warnings;
 }
 
-function renderText(el: ExcalElement, out: string[], ctx: { background: string; byId: Map<string, ExcalElement> }): void {
+function renderText(el: ExcalElement, out: string[]): void {
   const raw = typeof el.text === 'string' ? el.text : typeof el.originalText === 'string' ? el.originalText : '';
   if (raw.length === 0) return;
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
@@ -356,17 +356,12 @@ function renderText(el: ExcalElement, out: string[], ctx: { background: string; 
     textAnchor = 'end';
   }
   const weight = typeof el.fontWeight === 'number' && el.fontWeight >= 600 ? 700 : 400;
-  // Background behind text: explicit text backgroundColor, or a canvas-colored
-  // mask for labels bound to arrows/lines (mirrors Excalidraw's arrow label gap).
+  // Only an explicit non-transparent text backgroundColor paints a box behind
+  // the text (plain arrow labels stay plain text, with no canvas-colored mask).
   const ownBg = el.backgroundColor && !isTransparentColor(el.backgroundColor) ? el.backgroundColor : undefined;
-  const container = el.containerId ? ctx.byId.get(el.containerId) : undefined;
-  const maskBg = !ownBg && container && (container.type === 'arrow' || container.type === 'line') ? ctx.background : undefined;
-  const bg = ownBg ?? maskBg;
-  if (bg) {
-    const padX = maskBg ? 4 : 0;
-    const padY = maskBg ? 2 : 0;
+  if (ownBg) {
     out.push(
-      `<rect x="${num(el.x - padX)}" y="${num(el.y - padY)}" width="${num(Math.abs(el.width) + padX * 2)}" height="${num(Math.abs(el.height) + padY * 2)}" fill="${escXml(bg)}" rx="2"/>`,
+      `<rect x="${num(el.x)}" y="${num(el.y)}" width="${num(Math.abs(el.width))}" height="${num(Math.abs(el.height))}" fill="${escXml(ownBg)}" rx="2"/>`,
     );
   }
   let spans = '';
@@ -405,7 +400,7 @@ function renderImage(el: ExcalElement, out: string[], scene: ExcalScene, warning
   out.push(`<image x="${num(el.x)}" y="${num(el.y)}" width="${num(w)}" height="${num(h)}" href="${escXml(dataURL)}" preserveAspectRatio="none"/>`);
 }
 
-function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[], ctx: { background: string; byId: Map<string, ExcalElement> }): void {
+function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[]): void {
   if (!el || el.isDeleted === true) return;
   const opacityPct = typeof el.opacity === 'number' && Number.isFinite(el.opacity) ? Math.max(0, Math.min(100, el.opacity)) : 100;
   if (opacityPct <= 0) return;
@@ -426,7 +421,7 @@ function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warni
       renderLinear(el, inner, warnings);
       break;
     case 'text':
-      renderText(el, inner, ctx);
+      renderText(el, inner);
       break;
     case 'frame':
       renderFrame(el, inner);
@@ -489,10 +484,7 @@ export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = 
   const outH = Math.max(1, Math.round(desiredH * scale));
 
   const body: string[] = [];
-  const byId = new Map<string, ExcalElement>();
-  for (const el of elements) if (el.id) byId.set(String(el.id), el);
-  const ctx = { background, byId };
-  for (const el of elements) renderElement(el, body, scene, warnings, ctx);
+  for (const el of elements) renderElement(el, body, scene, warnings);
 
   const embed = options.embedFonts !== false;
   const style = embed ? `<style>${embeddedFontCss(options.fontsDir ?? fontsDir())}</style>` : '';

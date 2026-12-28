@@ -50,8 +50,8 @@ Create or modify a diagram from nodes and edges.
 |---|---|---|
 | `nodes` (required) | array of node specs | `id`, `label` (required), `shape`, `tone`, `group`, `x`, `y`, `w`, `h`, `style`. Nodes without `id` get `n1`, `n2`, … |
 | `edges` | array of edge specs | `from`, `to` (must reference node ids), optional `id`, `label`, `kind`, `tone`, `style`. Generated ids are `e1`, `e2`, … |
-| `shape` | `box` (default), `round`, `ellipse`, `diamond`, `text`, `frame` | `box` is a rectangle, `round` a rounded rectangle, `text` a standalone text node, `frame` a frame containing its label. |
-| `tone` | preset tone (default tone is `neutral` for the built-in presets) | Built-in tones: `neutral`, `primary`, `accent`, `success`, `warn`, `danger`, `info`, `violet`, `muted` (presets can define their own). |
+| `shape` | `box` (default), `round`, `ellipse`, `diamond`, `text`, `panel`, `frame` | `box` is a rectangle, `round` a rounded rectangle, `text` a standalone text node, `panel` a rounded, fillable container (pinned with `x`/`y`/`w`/`h` it makes a background panel — the preset's `shapes.panel` defaults it to a clean solid outline, and any `style` override works), `frame` a true Excalidraw frame (square, unfilled outline with its name above; fill/roundness overrides are ignored with warning `frame:outline-only-use-panel`). |
+| `tone` | preset tone (default tone is `neutral` for the built-in presets) | Built-in tones: `neutral`, `primary`, `accent`, `success`, `warn`, `danger`, `info`, `violet`, `muted`; `quangliz` adds `pink`, `lime`, `panel` and maps its fills to the pastel palette in [presets.md](presets.md#quangliz-palette). Presets can define their own tones; an unknown tone warns `tone:<name>` and falls back to the default tone. |
 | `kind` | `arrow` (default), `line`, `dashed`, `dotted`, `bi`, `elbow` | Preset `edge.kinds` can adjust any of these (e.g. `line` drops the arrowhead, `bi` is double-headed). |
 | `layout` | `LR` (default from preset), `TB`, `auto` | Deterministic layered layout. `auto` picks the orientation closer to landscape. |
 | `mode` | `replace` (default), `append`, `create` | `replace` rebuilds the scene (existing elements are dropped); `append` adds the new subgraph below existing content with the layout applied in a free band; `create` fails with `exists` if the document already has elements. |
@@ -60,7 +60,23 @@ Create or modify a diagram from nodes and edges.
 | `w`, `h` on a node | numbers | Fixed size; otherwise size derives from the measured label + preset padding (minimums from the preset apply). |
 | `group` on a node | string | Nodes sharing a group name become an Excalidraw group (moving one moves the group). `patch move` on a grouped node shifts its group members together. |
 
-Edge labels and node labels are bound Excalidraw text (container labels) so they stay inside shapes / on arrows when edited on the canvas. Labels wrap automatically using deterministic font metrics; a node's shape is resized when needed. Limits: at most 300 nodes and 600 edges per call; an edge referencing an unknown node fails with `unknown_node`.
+Edge labels and node labels are bound Excalidraw text (container labels) so they stay inside shapes / on arrows when edited on the canvas. Labels wrap automatically using deterministic font metrics; a node's shape is resized when needed. Arrow labels are plain text with a transparent background by default (exported SVG/PNG draws no box behind them); a preset can opt into a label box with `edge.label.background`. Limits: at most 300 nodes and 600 edges per call; an edge referencing an unknown node fails with `unknown_node`.
+
+Example — a pinned rounded host panel behind other nodes (use `panel`, not `frame`):
+
+```json
+{
+  "doc": "infra/vision-setup",
+  "preset": "quangliz",
+  "nodes": [
+    { "id": "hostzone", "label": "Host PC", "shape": "panel", "x": 20, "y": 120, "w": 1360, "h": 700,
+      "style": { "backgroundColor": "#eff6ff", "roughness": 0, "fontSize": 18, "textAlign": "left", "verticalAlign": "top" } },
+    { "id": "vision", "label": "Vision", "shape": "round", "tone": "primary", "x": 60, "y": 200, "w": 280, "h": 90 }
+  ]
+}
+```
+
+The panel style intentionally omits `strokeColor` to keep the preset's black ink edge.
 
 **Response**
 

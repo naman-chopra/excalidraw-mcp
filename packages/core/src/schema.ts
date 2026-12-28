@@ -8,7 +8,7 @@ const DOC = { type: 'string' };
 const PRESET = { type: 'string' };
 const TONE = { type: 'string' };
 const STYLE = { type: 'object', description: 'Excalidraw style overrides, e.g. strokeColor,backgroundColor,strokeWidth,fontFamily,fontSize,roughness,opacity' };
-const SHAPE = { type: 'string', enum: ['box', 'round', 'ellipse', 'diamond', 'text', 'frame'] };
+const SHAPE = { type: 'string', enum: ['box', 'round', 'ellipse', 'diamond', 'text', 'panel', 'frame'] };
 const KIND = { type: 'string', enum: ['arrow', 'line', 'dashed', 'dotted', 'bi', 'elbow'] };
 const NUM = { type: 'number' };
 const STR = { type: 'string' };
@@ -60,7 +60,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'diagram',
     description:
-      'Create/extend a diagram: auto-layout, preset styling, bound labels/arrows, groups, optional title. Defaults: target browser, workspace "default", doc "diagram", preset "default" (built-ins: dark, print, quangliz), shape box (round|ellipse|diamond|text|frame), tone neutral (primary|accent|success|warn|danger|info|violet|muted), mode replace|append|create. x+y pin a node; w/h size it.',
+      'Create/extend a diagram: auto-layout, preset styling, bound labels/arrows, groups, optional title. Defaults: target browser, workspace "default", doc "diagram", preset "default" (built-ins: dark, print, quangliz), shape box (round|ellipse|diamond|text|panel|frame; panel=rounded fillable container, frame=outline), tone neutral (primary|accent|success|warn|danger|info|violet|muted; quangliz adds pink|lime|panel), mode replace|append|create. x+y pin a node; w/h size it.',
     inputSchema: {
       type: 'object',
       required: ['nodes'],

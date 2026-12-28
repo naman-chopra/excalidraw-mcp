@@ -217,6 +217,7 @@ export function resolveEdgeVisuals(
   const lbl = preset.edge.label;
   const label: StyleProps = {
     strokeColor: tone.text,
+    backgroundColor: lbl.background ?? 'transparent',
     fontFamily: lbl.fontFamily,
     fontSize: lbl.fontSize,
     textAlign: 'center',

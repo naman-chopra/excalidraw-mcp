@@ -122,7 +122,7 @@ export interface StyleProps {
   angle?: number;
 }
 
-export type NodeShape = 'box' | 'round' | 'ellipse' | 'diamond' | 'text' | 'frame';
+export type NodeShape = 'box' | 'round' | 'ellipse' | 'diamond' | 'text' | 'frame' | 'panel';
 export type EdgeKind = 'arrow' | 'line' | 'dashed' | 'dotted' | 'bi' | 'elbow';
 export type Target = 'browser' | 'obsidian' | 'both';
 

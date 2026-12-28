@@ -9,7 +9,7 @@ A preset is a versioned JSON style sheet that `diagram` and `patch` use to turn 
 | `default` | Excalifont, hand-drawn black ink on white cards, soft blue-first accent palette, rounded boxes. | General diagrams. |
 | `dark` | Authored light-on-dark colors on a `#121212` canvas (slate strokes, dark cards, bright pastel fills). | Dark themes, slides. |
 | `print` | Liberation Sans, straight edges (`roughness: 0`), thin strokes, monochrome-friendly tones, compact padding. | Documentation, PDFs, printing. |
-| `quangliz` | Example user-style preset inspired by quangliz's obsidian-excalidraw-mcp notes: Excalifont ink on white cards, pastel accents, slightly larger padding and title size. | A friendly whiteboard look. |
+| `quangliz` | Example user-style preset inspired by quangliz's obsidian-excalidraw-mcp notes: Excalifont, black hand-drawn ink and sketchy edges (`roughness: 1`) on white cards, pastel fills matching the yctimlin/mcp_excalidraw palette (see [quangliz palette](#quangliz-palette)), slightly larger padding and title size. | A friendly whiteboard look. |
 
 All built-in presets store `canvas.theme: "light"` and author their final rendered colors directly, so the canvas, SVG and PNG output all look the same regardless of the viewer's theme. (Excalidraw's own dark theme, if a user enables it in the editor, applies its own color inversion on top.)
 
@@ -20,6 +20,29 @@ Select a preset by name in `diagram` or `patch`:
 ```
 
 An unknown name fails with `preset_not_found` and lists the available presets.
+
+### quangliz palette
+
+`quangliz` (version 1.1.0) keeps text and strokes as black ink (`#1e1e1e`; `muted` keeps its existing grey) and only varies fills. Tones:
+
+| Tone | Fill | Example use |
+|---|---|---|
+| `neutral` | `#ffffff` | white card (default tone) |
+| `primary` | `#dbeafe` | blue card (Vision / default blue) |
+| `accent` | `#ede9fe` | lavender card (gateway) |
+| `success` | `#dcfce7` | green card (Jarvis) |
+| `warn` | `#fef3c7` | amber card (peers) |
+| `danger` | `#fee2e2` | red card (Friday) |
+| `info` | `#e0f2fe` | sky card (Edith) |
+| `violet` | `#f3e8ff` | purple card (rpi) |
+| `muted` | `#f1f5f9` | slate card (collab); grey stroke/text as before |
+| `pink` | `#fce7f3` | pink card (vault) |
+| `lime` | `#ecfccb` | lime card (skills) |
+| `panel` | `#eff6ff` | pale blue panel background (host panel) |
+
+Use `tone: "pink"` for a vault node, `tone: "lime"` for skills, `tone: "violet"` for a raspberry-pi node, `tone: "panel"` (or a `backgroundColor` override) for a host panel. The preset does **not** use colored per-node strokes: edges and borders stay sketchy black ink. `shape.shapes.panel` makes `panel` nodes render as clean solid rounded containers (`roughness: 0`); their label defaults to the preset typography and can be placed top-left with `style: {textAlign: "left", verticalAlign: "top"}`. A `frame` node is a genuine Excalidraw frame (outline only) — use `panel` or `round` for filled, rounded background boxes.
+
+Arrow labels have no background box: `edge.label.background` is omitted, so labels are written with `backgroundColor: "transparent"` and exported plain. Set `edge.label.background` to a color in a preset to get an explicit label box.
 
 ## Adding presets
 
@@ -88,8 +111,8 @@ Validation (`parsePreset`) is strict and reports every problem at once: required
 | top level | `schema` (must be `1`), `name`, `version` (semver, e.g. `1.2.0`), optional `title`, `description`. |
 | `canvas` | `background` (color), `theme` (`light`\|`dark`, stored in `appState.theme`), optional `gridSize`. Built-ins keep `theme: "light"` because their colors are authored explicitly. |
 | `typography` | `fontFamily` (1–9), `fontSize`, optional `titleFontFamily`, `titleFontSize`, `edgeLabelFontSize`, `textAlign` (`left`\|`center`\|`right`), `verticalAlign` (`top`\|`middle`\|`bottom`), `lineHeight`. |
-| `shape` | Base `ShapeStyle`: `strokeColor`, `backgroundColor`, `fillStyle` (`hachure`\|`cross-hatch`\|`solid`\|`zigzag`), `strokeWidth` (0.1–64), `strokeStyle` (`solid`\|`dashed`\|`dotted`), `roughness` (0–10), `roundness` (`null` or `{type:1\|2\|3, value?}`), `opacity` (0–100). Plus `textColor`, `padding: {x, y}`, `minWidth`, `minHeight`, and optional `shapes` map of partial `ShapeStyle` overrides keyed `box`, `round`, `ellipse`, `diamond`, `text`, `frame`. |
-| `edge` | Base `EdgeStyle` (all `ShapeStyle` fields plus `startArrowhead`, `endArrowhead`, each a string or `null`); `label: {fontFamily, fontSize, color, background?}`; optional `kinds` map keyed `arrow`, `line`, `dashed`, `dotted`, `bi`, `elbow` with partial `EdgeStyle` overrides (plus `elbowed?: boolean`). |
+| `shape` | Base `ShapeStyle`: `strokeColor`, `backgroundColor`, `fillStyle` (`hachure`\|`cross-hatch`\|`solid`\|`zigzag`), `strokeWidth` (0.1–64), `strokeStyle` (`solid`\|`dashed`\|`dotted`), `roughness` (0–10), `roundness` (`null` or `{type:1\|2\|3, value?}`), `opacity` (0–100). Plus `textColor`, `padding: {x, y}`, `minWidth`, `minHeight`, and optional `shapes` map of partial `ShapeStyle` overrides keyed `box`, `round`, `ellipse`, `diamond`, `text`, `panel`, `frame`. |
+| `edge` | Base `EdgeStyle` (all `ShapeStyle` fields plus `startArrowhead`, `endArrowhead`, each a string or `null`); `label: {fontFamily, fontSize, color, background?}` where optional `background` is a color (omitted/`transparent` = plain label, a color = drawn label box); optional `kinds` map keyed `arrow`, `line`, `dashed`, `dotted`, `bi`, `elbow` with partial `EdgeStyle` overrides (plus `elbowed?: boolean`). |
 | `heading` | Optional `fontFamily`, `fontSize`, `color` for the diagram title. Defaults derive from typography/title settings. |
 | `tones` | Non-empty map (max 64) of named tones → `{ fill, stroke, text, edge? }`. Tone names match `[a-z0-9][a-z0-9_-]{0,31}`. A tone's `fill`/`stroke` style node shapes; if `edge` is set it overrides the edge stroke for edges with that tone. |
 | `defaultTone` | Must name a key in `tones`. Used when a node/edge omits `tone`. |
@@ -115,7 +138,7 @@ Text is measured with the bundled fonts' deterministic advance widths, so wrappi
 
 For a node: start from the tone's `fill` (background) and `stroke` (border) and `text` (label color); shapes whose element type is `text` use no fill/stroke. Then apply the preset's shape style and `shape.shapes.<shape>` overrides; the label text uses `typography` + tone `text`. Then any per-node `style` overrides replace individual properties (validated by `sanitizeStyle`).
 
-For an edge: start from `edge.kinds.<kind>` over the base `edge` style; the stroke uses the edge's `tone.edge` color when the tone defines one, otherwise `tone.stroke` (edges with no tone use `defaultTone`). The label uses `edge.label.fontFamily`/`fontSize` and the tone's `text` color; `edge.label.color` is only used as a fallback when restyling an existing label that has no tone. Per-edge `style` overrides win last.
+For an edge: start from `edge.kinds.<kind>` over the base `edge` style; the stroke uses the edge's `tone.edge` color when the tone defines one, otherwise `tone.stroke` (edges with no tone use `defaultTone`). The label uses `edge.label.fontFamily`/`fontSize`, the tone's `text` color and `edge.label.background ?? "transparent"` as its text background; `edge.label.color` is only used as a fallback when restyling an existing label that has no tone. Per-edge `style` overrides win last.
 
 Layout and sizing defaults come from `shape.padding`, `minWidth`/`minHeight` and `layout`. Pinned `x`/`y` nodes are not moved.
 

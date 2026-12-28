@@ -542,3 +542,178 @@ test('summary: detail modes and list caps', () => {
   assert.equal(bigSummary.nodes!.length, 30);
   assert.ok(JSON.stringify(bigSummary).length < 4096);
 });
+
+test('quangliz preset: pastel fill palette, black ink and sketchy edges preserved', () => {
+  const q = registry.resolve('quangliz');
+  const fills: Record<string, string> = {
+    neutral: '#ffffff',
+    primary: '#dbeafe',
+    accent: '#ede9fe',
+    success: '#dcfce7',
+    warn: '#fef3c7',
+    danger: '#fee2e2',
+    info: '#e0f2fe',
+    violet: '#f3e8ff',
+    muted: '#f1f5f9',
+    pink: '#fce7f3',
+    lime: '#ecfccb',
+    panel: '#eff6ff',
+  };
+  for (const [tone, fill] of Object.entries(fills)) {
+    assert.equal(q.tones[tone]?.fill, fill, `tone ${tone} fill`);
+  }
+  assert.equal(Object.keys(q.tones).length, Object.keys(fills).length);
+  // Color palette lives on fills only: text stays black ink, edges stay black + sketchy.
+  for (const tone of ['neutral', 'primary', 'accent', 'success', 'warn', 'danger', 'info', 'violet', 'pink', 'lime', 'panel']) {
+    assert.equal(q.tones[tone]!.stroke, '#1e1e1e', `${tone} stroke`);
+    assert.equal(q.tones[tone]!.text, '#1e1e1e', `${tone} text`);
+  }
+  assert.equal(q.tones.muted!.stroke, '#8a8a8a');
+  assert.equal(q.shape.roughness, 1);
+  assert.equal(q.edge.strokeColor, '#1e1e1e');
+  assert.equal(q.edge.roughness, 1);
+  assert.equal(q.shape.shapes?.panel?.roughness, 0);
+  // Arrow label backgrounds are opt-in; the built-in presets leave them transparent.
+  assert.equal(q.edge.label.background, undefined);
+  for (const name of ['default', 'dark', 'print']) {
+    const p = registry.resolve(name);
+    assert.equal(p.edge.label.background, undefined);
+    assert.ok(p.tones.neutral);
+  }
+  // Built-in quangliz tones map onto node fills without changing strokes.
+  const res = buildDiagram(
+    emptyScene(),
+    {
+      nodes: [
+        { id: 'vision', label: 'Vision', tone: 'primary' },
+        { id: 'skills', label: 'Skills', tone: 'lime' },
+        { id: 'vault', label: 'Vault', tone: 'pink' },
+        { id: 'rpi', label: 'rpi', tone: 'violet' },
+      ],
+    },
+    q,
+    NOW,
+  );
+  const fillOf = (id: string) => res.scene.elements.find((e) => e.id === id)!;
+  assert.equal(fillOf('vision').backgroundColor, '#dbeafe');
+  assert.equal(fillOf('skills').backgroundColor, '#ecfccb');
+  assert.equal(fillOf('vault').backgroundColor, '#fce7f3');
+  assert.equal(fillOf('rpi').backgroundColor, '#f3e8ff');
+  for (const id of ['vision', 'skills', 'vault', 'rpi']) assert.equal(fillOf(id).strokeColor, '#1e1e1e');
+});
+
+test('diagram: panel is a pinned rounded filled rectangle; frame stays an outline', () => {
+  const q = registry.resolve('quangliz');
+  const res = buildDiagram(
+    emptyScene('#ffffff'),
+    {
+      nodes: [
+        {
+          id: 'hostzone',
+          label: 'Host PC',
+          shape: 'panel',
+          x: 20,
+          y: 120,
+          w: 1360,
+          h: 700,
+          style: { backgroundColor: '#eff6ff', strokeColor: '#3b82f6', strokeStyle: 'solid', strokeWidth: 2, roughness: 0, fontSize: 18 },
+        },
+        { id: 'panel2', label: 'Tone panel', shape: 'panel', tone: 'panel', x: 1500, y: 120, w: 200, h: 80 },
+        { id: 'k', label: 'Frame One', shape: 'frame', style: { backgroundColor: '#ff0000', roundness: { type: 3 } } },
+      ],
+      edges: [],
+    },
+    q,
+    NOW,
+  );
+  const panel = res.scene.elements.find((e) => e.id === 'hostzone')!;
+  assert.equal(panel.type, 'rectangle');
+  assert.deepEqual([panel.x, panel.y, panel.width, panel.height], [20, 120, 1360, 700]);
+  assert.deepEqual(panel.roundness, { type: 3 });
+  assert.equal(panel.backgroundColor, '#eff6ff');
+  assert.equal(panel.strokeColor, '#3b82f6');
+  assert.equal(panel.roughness, 0);
+  assert.equal(panel.fillStyle, 'solid');
+  const label = res.scene.elements.find((e) => e.type === 'text' && e.containerId === 'hostzone')!;
+  assert.equal(label.text, 'Host PC');
+  assert.equal(label.backgroundColor, 'transparent');
+  // Panel tone works without a style override and keeps the preset black ink.
+  const panel2 = res.scene.elements.find((e) => e.id === 'panel2')!;
+  assert.equal(panel2.type, 'rectangle');
+  assert.deepEqual(panel2.roundness, { type: 3 });
+  assert.equal(panel2.backgroundColor, '#eff6ff');
+  assert.equal(panel2.strokeColor, '#1e1e1e');
+  // Frames cannot be filled or rounded; warn and keep a clean outline.
+  const frame = res.scene.elements.find((e) => e.id === 'k')!;
+  assert.equal(frame.type, 'frame');
+  assert.equal(frame.name, 'Frame One');
+  assert.equal(frame.roundness, null);
+  assert.equal(frame.backgroundColor, 'transparent');
+  assert.ok(res.warnings.includes('frame:outline-only-use-panel'), res.warnings.join(','));
+
+  // Patch add/update can create and convert nodes to panel too.
+  const patched = applyPatch(
+    res.scene,
+    {
+      ops: [
+        { op: 'add', id: 'p3', label: 'Added panel', shape: 'panel', x: 0, y: 900, w: 300, h: 120, style: { backgroundColor: '#fce7f3', textAlign: 'left', verticalAlign: 'top' } },
+      ],
+    },
+    q,
+    NOW + 1,
+  );
+  const p3 = patched.scene.elements.find((e) => e.id === 'p3')!;
+  assert.equal(p3.type, 'rectangle');
+  assert.deepEqual(p3.roundness, { type: 3 });
+  assert.equal(p3.backgroundColor, '#fce7f3');
+  assert.equal(p3.roughness, 0);
+});
+
+test('arrow labels: transparent background by default, explicit background preserved', () => {
+  for (const name of ['default', 'quangliz', 'print', 'dark']) {
+    const p = registry.resolve(name);
+    const res = buildDiagram(
+      emptyScene('#ffffff'),
+      { nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b', label: 'rw' }] },
+      p,
+      NOW,
+    );
+    const label = res.scene.elements.find((e) => e.type === 'text' && e.containerId === res.edgeIds[0])!;
+    assert.ok(label, `${name}: edge label present`);
+    assert.equal(label.backgroundColor, 'transparent', `${name}: label background transparent`);
+    assert.equal(label.strokeColor, p.tones[p.defaultTone]!.text, `${name}: label keeps the preset ink color`);
+  }
+
+  const local = new PresetRegistry();
+  const base = JSON.parse(JSON.stringify(local.resolve('default')));
+  base.name = 'labelbox';
+  base.edge.label.background = '#fff7cc';
+  local.register(base, 'test');
+  const p = local.resolve('labelbox');
+  const res = buildDiagram(
+    emptyScene('#ffffff'),
+    { nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b', label: 'ro feed' }] },
+    p,
+    NOW,
+  );
+  const label = res.scene.elements.find((e) => e.type === 'text' && e.containerId === res.edgeIds[0])!;
+  assert.equal(label.backgroundColor, '#fff7cc');
+
+  // The same preset background flows through patch when adding a label to a bare arrow.
+  const bare = buildDiagram(
+    emptyScene('#ffffff'),
+    { nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b' }] },
+    p,
+    NOW,
+  ).scene;
+  const patched = applyPatch(bare, { ops: [{ op: 'update', id: 'e1', label: 'ro feed' }] }, p, NOW + 1);
+  const added = patched.scene.elements.find((e) => e.type === 'text' && e.containerId === 'e1')!;
+  assert.equal(added.backgroundColor, '#fff7cc');
+  assert.equal(added.text, 'ro feed');
+
+  // Invalid preset label background is rejected during validation.
+  const bad = JSON.parse(JSON.stringify(base));
+  bad.name = 'badlabel';
+  bad.edge.label.background = 'not a color!';
+  assert.throws(() => local.register(bad, 'bad.json'), /background/);
+});

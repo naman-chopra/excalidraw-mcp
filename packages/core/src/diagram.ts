@@ -136,6 +136,9 @@ export function resolveShape(shape: string | undefined, warnings: string[]): Res
     case 'diamond': case 'decision': return { kind: 'diamond', canonical: 'diamond' };
     case 'text': case 'plain': return { kind: 'text', canonical: 'text' };
     case 'frame': return { kind: 'frame', canonical: 'frame' };
+    // A panel is a rounded, fillable rectangle container (Excalidraw frames
+    // themselves are always unfilled, square outlines).
+    case 'panel': case 'section': return { kind: 'rectangle', canonical: 'panel' };
     default:
       warnings.push(`shape:${raw}`);
       return { kind: 'rectangle', canonical: 'box' };
@@ -174,7 +177,7 @@ function makeTextElement(input: TextElementInput): ExcalElement {
   el.width = input.width;
   el.height = input.height;
   el.strokeColor = input.style.strokeColor ?? '#1e1e1e';
-  el.backgroundColor = 'transparent';
+  el.backgroundColor = input.style.backgroundColor ?? 'transparent';
   el.fillStyle = 'solid';
   el.strokeWidth = 1;
   el.strokeStyle = 'solid';
@@ -272,10 +275,14 @@ export function realizeNode(spec: NodeSpec & { id: string }, ctx: RealizeContext
     el.height = height;
     el.name = label;
     el.groupIds = groupIds;
-    el.roundness = null;
     applyStyle(el, resolved.container);
+    // Excalidraw frames are always square, unfilled outlines. If the caller asked
+    // for a fill or rounded corners they probably want a `panel` node instead.
+    const wantsFill = overrides.backgroundColor !== undefined && overrides.backgroundColor.toLowerCase() !== 'transparent';
+    const wantsRound = overrides.roundness !== undefined && overrides.roundness !== null;
+    if (wantsFill || wantsRound) ctx.warnings.push('frame:outline-only-use-panel');
     el.roundness = null;
-    if (overrides.roundness !== undefined) el.roundness = overrides.roundness;
+    el.backgroundColor = 'transparent';
     return { node: spec, elements: [el], primaryId: spec.id, size: { width, height } };
   }
 
