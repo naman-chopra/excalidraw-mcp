@@ -295,7 +295,24 @@ function arrowheadSvg(
   }
 }
 
-function renderLinear(el: ExcalElement, out: string[], warnings: string[]): void {
+/** Clearance around a bound arrow-label text box, matching Excalidraw's canvas renderer. */
+const BOUND_TEXT_PADDING = 5;
+
+interface ArrowMaskInfo {
+  label: ExcalElement;
+  maskId: string;
+}
+
+interface RenderContext {
+  /** Bound text labels for arrow/line elements, keyed by container id. */
+  arrowMasks: Map<string, ArrowMaskInfo>;
+  /** Collected <mask> definitions to emit in <defs>. */
+  defs: string[];
+  /** Viewport rectangle in scene coordinates, used for the mask's visible area. */
+  view: { x: number; y: number; width: number; height: number };
+}
+
+function renderLinear(el: ExcalElement, out: string[], warnings: string[], ctx: RenderContext): void {
   const pts = Array.isArray(el.points) && el.points.length > 0 ? (el.points as [number, number][]) : [[0, 0], [el.width, el.height]] as [number, number][];
   const abs: [number, number][] = pts.map((p) => [el.x + p[0], el.y + p[1]]);
   if (abs.length === 1) abs.push([abs[0]![0] + 0.01, abs[0]![1]]);
@@ -315,20 +332,41 @@ function renderLinear(el: ExcalElement, out: string[], warnings: string[]): void
   const opts = roughOptions(el, stroke, 'transparent');
   opts.fill = undefined;
   const drawable = abs.length === 2 ? gen.line(abs[0]![0], abs[0]![1], abs[1]![0], abs[1]![1], opts) : gen.linearPath(abs, opts);
-  out.push(pathsToSvg(gen.toPaths(drawable), stroke, '', dashFor(el.strokeStyle, sw)));
+  const pieces: string[] = [pathsToSvg(gen.toPaths(drawable), stroke, '', dashFor(el.strokeStyle, sw))];
   // Arrowheads (drawn crisply; Excalidraw's arrowheads are not sketched).
   const headBase = 10 + sw * 2;
   if (el.endArrowhead && el.endArrowhead !== 'none' && abs.length >= 2) {
     const [x1, y1] = abs[abs.length - 2]!;
     const [x2, y2] = abs[abs.length - 1]!;
     const angle = Math.atan2(y2 - y1, x2 - x1);
-    out.push(arrowheadSvg(String(el.endArrowhead), x2, y2, angle, headBase, stroke, sw));
+    pieces.push(arrowheadSvg(String(el.endArrowhead), x2, y2, angle, headBase, stroke, sw));
   }
   if (el.startArrowhead && el.startArrowhead !== 'none' && abs.length >= 2) {
     const [x1, y1] = abs[1]!;
     const [x2, y2] = abs[0]!;
     const angle = Math.atan2(y2 - y1, x2 - x1);
-    out.push(arrowheadSvg(String(el.startArrowhead), x2, y2, angle, headBase, stroke, sw));
+    pieces.push(arrowheadSvg(String(el.startArrowhead), x2, y2, angle, headBase, stroke, sw));
+  }
+  // A bound text label cuts a transparent gap in the shaft/arrowhead group (like
+  // Excalidraw's canvas clearRect / static-SVG mask) so the stroke does not cross
+  // the label. The label itself stays plain text drawn separately on top.
+  const bound = ctx.arrowMasks.get(String(el.id));
+  if (bound) {
+    const label = bound.label;
+    const lx = Math.min(label.x, label.x + label.width);
+    const ly = Math.min(label.y, label.y + label.height);
+    const lw = Math.abs(label.width);
+    const lh = Math.abs(label.height);
+    const v = ctx.view;
+    ctx.defs.push(
+      `<mask id="${bound.maskId}" maskUnits="userSpaceOnUse" x="${num(v.x)}" y="${num(v.y)}" width="${num(v.width)}" height="${num(v.height)}">` +
+        `<rect x="${num(v.x)}" y="${num(v.y)}" width="${num(v.width)}" height="${num(v.height)}" fill="#fff"/>` +
+        `<rect x="${num(lx - BOUND_TEXT_PADDING)}" y="${num(ly - BOUND_TEXT_PADDING)}" width="${num(lw + BOUND_TEXT_PADDING * 2)}" height="${num(lh + BOUND_TEXT_PADDING * 2)}" fill="#000"/>` +
+        `</mask>`,
+    );
+    out.push(`<g mask="url(#${bound.maskId})">${pieces.join('')}</g>`);
+  } else {
+    out.push(pieces.join(''));
   }
   void warnings;
 }
@@ -400,7 +438,7 @@ function renderImage(el: ExcalElement, out: string[], scene: ExcalScene, warning
   out.push(`<image x="${num(el.x)}" y="${num(el.y)}" width="${num(w)}" height="${num(h)}" href="${escXml(dataURL)}" preserveAspectRatio="none"/>`);
 }
 
-function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[]): void {
+function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warnings: string[], ctx: RenderContext): void {
   if (!el || el.isDeleted === true) return;
   const opacityPct = typeof el.opacity === 'number' && Number.isFinite(el.opacity) ? Math.max(0, Math.min(100, el.opacity)) : 100;
   if (opacityPct <= 0) return;
@@ -417,8 +455,10 @@ function renderElement(el: ExcalElement, out: string[], scene: ExcalScene, warni
       break;
     case 'line':
     case 'arrow':
+      renderLinear(el, inner, warnings, ctx);
+      break;
     case 'freedraw':
-      renderLinear(el, inner, warnings);
+      renderLinear(el, inner, warnings, ctx);
       break;
     case 'text':
       renderText(el, inner);
@@ -483,16 +523,78 @@ export function renderSceneToSvg(scene: ExcalScene, options: SvgRenderOptions = 
   const outW = Math.max(1, Math.round(desiredW * scale));
   const outH = Math.max(1, Math.round(desiredH * scale));
 
+  // Find bound text labels for arrow/line elements (Excalidraw's boundElements
+  // reference first, falling back to text.containerId for hand-authored scenes).
+  const byId = new Map<string, ExcalElement>();
+  const textByContainerId = new Map<string, ExcalElement>();
+  for (const el of elements) {
+    if (el.id !== undefined) byId.set(String(el.id), el);
+    if (el.type === 'text' && typeof el.containerId === 'string' && el.containerId.length > 0) {
+      if (!textByContainerId.has(el.containerId)) textByContainerId.set(el.containerId, el);
+    }
+  }
+  const textValue = (el: ExcalElement): string =>
+    typeof el.text === 'string' ? el.text : typeof el.originalText === 'string' ? el.originalText : '';
+  const arrowMasks = new Map<string, ArrowMaskInfo>();
+  let maskSeq = 0;
+  for (const el of elements) {
+    if (!el || el.isDeleted === true) continue;
+    if (el.type !== 'arrow' && el.type !== 'line') continue;
+    const id = String(el.id ?? '');
+    if (!id) continue;
+    let label: ExcalElement | undefined;
+    if (Array.isArray(el.boundElements)) {
+      for (const ref of el.boundElements) {
+        if (!ref || ref.type !== 'text') continue;
+        const candidate = byId.get(String(ref.id));
+        if (candidate && candidate.type === 'text' && candidate.isDeleted !== true) {
+          label = candidate;
+          break;
+        }
+      }
+    }
+    if (!label) label = textByContainerId.get(id);
+    if (!label || !textValue(label).trim()) continue;
+    if (!(Math.abs(label.width) > 0) || !(Math.abs(label.height) > 0)) continue;
+    arrowMasks.set(id, { label, maskId: `exm-arrow-gap-${++maskSeq}` });
+  }
+
+  const defs: string[] = [];
+  const ctx: RenderContext = {
+    arrowMasks,
+    defs,
+    view: { x: minX - padding, y: minY - padding, width: vbW, height: vbH },
+  };
   const body: string[] = [];
-  for (const el of elements) renderElement(el, body, scene, warnings);
+  // Bound labels that appear before their arrow in the element list are deferred
+  // so the label text always renders on top of its container.
+  const indexById = new Map<string, number>();
+  elements.forEach((el, i) => {
+    if (el && el.id !== undefined) indexById.set(String(el.id), i);
+  });
+  const deferredLabels: ExcalElement[] = [];
+  elements.forEach((el, i) => {
+    if (el && el.type === 'text' && typeof el.containerId === 'string' && arrowMasks.has(el.containerId)) {
+      const container = byId.get(el.containerId);
+      const cIdx = container ? indexById.get(String(container.id)) : undefined;
+      if (container && arrowMasks.get(el.containerId)?.label === el && cIdx !== undefined && cIdx > i) {
+        deferredLabels.push(el);
+        return;
+      }
+    }
+    renderElement(el, body, scene, warnings, ctx);
+  });
+  for (const el of deferredLabels) renderElement(el, body, scene, warnings, ctx);
 
   const embed = options.embedFonts !== false;
   const style = embed ? `<style>${embeddedFontCss(options.fontsDir ?? fontsDir())}</style>` : '';
+  const defsSvg = defs.length ? `<defs>${defs.join('')}</defs>` : '';
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${outW}" height="${outH}" ` +
     `viewBox="${num(minX - padding)} ${num(minY - padding)} ${num(vbW)} ${num(vbH)}" ` +
     `data-excalidraw-mcp="svg" style="background:${escXml(background)}">` +
     `${style}` +
+    `${defsSvg}` +
     `<rect x="${num(minX - padding)}" y="${num(minY - padding)}" width="${num(vbW)}" height="${num(vbH)}" fill="${escXml(background)}"/>` +
     `<g stroke-linecap="round" stroke-linejoin="round">${body.join('\n')}</g>` +
     `</svg>\n`;

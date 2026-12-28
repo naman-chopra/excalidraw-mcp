@@ -1,6 +1,7 @@
 // Export worker unit tests: pure scene->SVG renderer and SVG->PNG rasterizer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
 import {
   PresetRegistry,
   buildDiagram,
@@ -69,6 +70,151 @@ function styleElement(type: string, id: string, extra: Record<string, unknown> =
     ...extra,
   } as unknown as ExcalElement;
 }
+
+function stripDefs(svg: string): string {
+  return svg.replace(/<defs>[\s\S]*?<\/defs>/g, '');
+}
+
+/** Minimal 8-bit RGBA non-interlaced PNG decoder (resvg output), for pixel assertions. */
+function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer } {
+  assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  const idat: Buffer[] = [];
+  while (offset < buf.length) {
+    const len = buf.readUInt32BE(offset);
+    const type = buf.toString('ascii', offset + 4, offset + 8);
+    const data = buf.subarray(offset + 8, offset + 8 + len);
+    offset += 12 + len;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8]!;
+      colorType = data[9]!;
+      interlace = data[12]!;
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  assert.equal(bitDepth, 8);
+  assert.equal(colorType, 6, 'expected RGBA PNG from resvg');
+  assert.equal(interlace, 0);
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const out = Buffer.alloc(height * stride);
+  let rp = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = raw[rp++]!;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[rp++]!;
+      const a = x >= bpp ? out[y * stride + x - bpp]! : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x]! : 0;
+      const c = x >= bpp && y > 0 ? out[(y - 1) * stride + x - bpp]! : 0;
+      let val: number;
+      if (filter === 0) val = v;
+      else if (filter === 1) val = (v + a) & 255;
+      else if (filter === 2) val = (v + b) & 255;
+      else if (filter === 3) val = (v + ((a + b) >> 1)) & 255;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        const pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        val = (v + pred) & 255;
+      } else {
+        throw new Error(`unsupported PNG filter ${filter}`);
+      }
+      out[y * stride + x] = val;
+    }
+  }
+  return { width, height, rgba: out };
+}
+
+function manualScene(elements: ExcalElement[], background = '#dbeafe'): ExcalScene {
+  return {
+    type: 'excalidraw',
+    version: 2,
+    source: 'excalidraw-mcp-test',
+    elements,
+    appState: { viewBackgroundColor: background, gridSize: null },
+    files: {},
+  } as unknown as ExcalScene;
+}
+
+function labeledHorizontalScene(opts: { withLabel?: boolean; groups?: string[] } = {}): { scene: ExcalScene; arrow: ExcalElement; label: ExcalElement } {
+  const withLabel = opts.withLabel !== false;
+  const groups = opts.groups ?? [];
+  const arrow = styleElement('arrow', 'arrow-1', {
+    x: 0,
+    y: 50,
+    width: 200,
+    height: 0,
+    points: [
+      [0, 0],
+      [200, 0],
+    ],
+    strokeColor: '#111111',
+    strokeWidth: 4,
+    roughness: 0,
+    strokeStyle: 'solid',
+    roundness: null,
+    startArrowhead: null,
+    endArrowhead: 'arrow',
+    elbowed: false,
+    groupIds: groups,
+    boundElements: withLabel ? [{ type: 'text', id: 'label-1' }] : [],
+  });
+  const label = styleElement('text', 'label-1', {
+    x: 85,
+    y: 38,
+    width: 30,
+    height: 24,
+    text: 'rw',
+    originalText: 'rw',
+    rawText: 'rw',
+    fontSize: 16,
+    fontFamily: 5,
+    textAlign: 'center',
+    verticalAlign: 'middle',
+    lineHeight: 1.25,
+    strokeColor: '#111111',
+    backgroundColor: 'transparent',
+    roughness: 0,
+    strokeWidth: 1,
+    containerId: 'arrow-1',
+    groupIds: groups,
+    boundElements: null,
+  });
+  const elements = withLabel ? [arrow, label] : [arrow];
+  return { scene: manualScene(elements), arrow, label };
+}
+
+function pixelSampler(svg: string, pngBuf: Buffer): { at: (sx: number, sy: number) => [number, number, number, number]; width: number; height: number } {
+  const vb = /viewBox="([^"]+)"/.exec(svg)![1]!.trim().split(/\s+/).map(Number);
+  assert.deepEqual(vb.length, 4);
+  const img = decodePng(pngBuf);
+  assert.equal(img.width, Math.round(vb[2]!));
+  assert.equal(img.height, Math.round(vb[3]!));
+  const at = (sx: number, sy: number): [number, number, number, number] => {
+    const px = Math.round(sx - vb[0]!);
+    const py = Math.round(sy - vb[1]!);
+    assert.ok(px >= 0 && px < img.width && py >= 0 && py < img.height, `pixel (${px},${py}) out of ${img.width}x${img.height}`);
+    const idx = (py * img.width + px) * 4;
+    return [img.rgba[idx]!, img.rgba[idx + 1]!, img.rgba[idx + 2]!, img.rgba[idx + 3]!];
+  };
+  return { at, width: img.width, height: img.height };
+}
+
+const isDark = (px: [number, number, number, number]): boolean => px[0] < 100 && px[1] < 100 && px[2] < 100;
+const isBgBlue = (px: [number, number, number, number]): boolean => Math.abs(px[0] - 219) <= 3 && Math.abs(px[1] - 234) <= 3 && Math.abs(px[2] - 254) <= 3 && px[3] === 255;
 
 test('SVG: valid, deterministic, self-contained, embeds bundled fonts on demand', () => {
   const scene = diagramScene();
@@ -287,9 +433,12 @@ test('PNG: scale clamping and pixel/memory limit warnings', () => {
 test('SVG: arrow labels are plain text by default; explicit label background still renders', () => {
   const scene = diagramScene();
   const plain = renderSceneToSvg(scene, { embedFonts: false });
-  // Only the canvas background is a <rect>; arrow labels get no white mask box.
-  assert.equal((plain.svg.match(/<rect\b/g) ?? []).length, 1, 'only the canvas background rect');
-  assert.ok(!/<rect[^>]*rx="2"/.test(plain.svg));
+  // Visible output has only the canvas background rect; the mask definitions carve
+  // the arrow gap without painting a visible box behind the transparent label.
+  const plainVisible = stripDefs(plain.svg);
+  assert.equal((plainVisible.match(/<rect\b/g) ?? []).length, 1, 'only the canvas background rect');
+  assert.ok(!/<rect[^>]*rx="2"/.test(plainVisible));
+  assert.ok(/<defs><mask id="exm-arrow-gap-1"/.test(plain.svg));
   const label = scene.elements.find((e) => e.type === 'text' && (e as any).containerId === 'e1') as ExcalElement;
   assert.ok(label, 'edge label exists');
   assert.equal(label.backgroundColor, 'transparent');
@@ -297,8 +446,10 @@ test('SVG: arrow labels are plain text by default; explicit label background sti
   // An explicit (non-transparent) label background is preserved and rendered.
   label.backgroundColor = '#fff7cc';
   const withBg = renderSceneToSvg(scene, { embedFonts: false });
-  assert.equal((withBg.svg.match(/<rect\b/g) ?? []).length, 2);
-  assert.ok(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="#fff7cc" rx="2"\/>/.test(withBg.svg));
+  const bgVisible = stripDefs(withBg.svg);
+  assert.equal((bgVisible.match(/<rect\b/g) ?? []).length, 2);
+  assert.ok(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="#fff7cc" rx="2"\/>/.test(bgVisible));
+  assert.ok(withBg.svg.includes('<mask id="exm-arrow-gap-1"'), 'explicit label box does not disable the arrow gap');
 });
 
 test('SVG: quangliz panel exports as a rounded, filled, solid container behind its content', () => {
@@ -328,8 +479,169 @@ test('SVG: quangliz panel exports as a rounded, filled, solid container behind i
   assert.ok(svg.includes('fill="#eff6ff"'), 'panel fill rendered');
   assert.ok(svg.includes('stroke="#3b82f6"'), 'panel stroke rendered');
   assert.ok(svg.includes('fill="#dbeafe"'), 'vision tone fill rendered');
-  // No label mask box in the exported panel/edge scene (only the canvas rect).
-  assert.equal((svg.match(/<rect\b/g) ?? []).length, 1);
+  // No visible label box (only the canvas rect outside the mask definitions), but
+  // the labeled arrow gets a gap mask.
+  assert.equal((stripDefs(svg).match(/<rect\b/g) ?? []).length, 1);
+  assert.ok(svg.includes('<mask id="exm-arrow-gap-1"'));
   const panelPaths = (svg.match(/<path /g) ?? []).length;
   assert.ok(panelPaths >= 3, `expected rough paths for panel+node+arrow, got ${panelPaths}`);
+});
+
+test('SVG/PNG: a bound arrow label gaps the shaft with no visible box; text stays on top', () => {
+  const { scene } = labeledHorizontalScene({ groups: ['g:pair'] });
+  const svgRes = renderSceneToSvg(scene, { embedFonts: false, padding: 0 });
+  const svg = svgRes.svg;
+  // Mask covers the label box (x=85..115, y=38..62) plus 5px padding, not a painted box.
+  assert.ok(svg.includes('<defs><mask id="exm-arrow-gap-1" maskUnits="userSpaceOnUse"'), 'gap mask emitted');
+  assert.ok(svg.includes('<rect x="80" y="33" width="40" height="34" fill="#000"/>'), 'mask hole matches padded label box');
+  assert.ok(svg.includes('<g mask="url(#exm-arrow-gap-1)">'), 'arrow group clipped by gap mask');
+  // Inside the masked group the arrow shaft and arrowhead paths are intact (not shortened).
+  const maskedBody = /<g mask="url\(#exm-arrow-gap-1\)">([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  assert.ok((maskedBody.match(/<path /g) ?? []).length >= 2, 'shaft + arrowhead inside masked group');
+  // Label text renders after the masked arrow, so it is never under the shaft.
+  assert.ok(svg.indexOf('>rw</text>') > svg.indexOf('mask="url(#exm-arrow-gap-1)"'), 'label drawn on top');
+  // No visible rect outside <defs> except the blue canvas background; no white box anywhere visible.
+  const visible = stripDefs(svg);
+  assert.equal((visible.match(/<rect\b/g) ?? []).length, 1);
+  assert.ok(!visible.includes('fill="#fff"'));
+  assert.ok(!visible.includes('fill="#ffffff"'));
+
+  // Rasterize and verify actual pixels: arrow present outside the gap, background inside,
+  // and no white box behind the label on a blue canvas.
+  const png = renderSceneToPng(scene, { scale: 1, padding: 0, embedFonts: false });
+  const sample = pixelSampler(svg, png.png);
+  assert.ok(isDark(sample.at(40, 50)), 'shaft before label is drawn');
+  assert.ok(isDark(sample.at(140, 50)), 'shaft after label is drawn');
+  assert.ok(isDark(sample.at(195, 50)), 'arrowhead at the tip is drawn');
+  for (const [x, y] of [[80, 50], [82, 50], [118, 50], [119, 50], [86, 33], [86, 66], [114, 33], [114, 66]] as Array<[number, number]>) {
+    const px = sample.at(x, y);
+    assert.ok(isBgBlue(px), `gap pixel (${x},${y}) should be transparent background, got ${px.join(',')}`);
+    assert.notDeepEqual(px, [255, 255, 255, 255], `no white label box at (${x},${y})`);
+  }
+  // The label glyphs themselves are still drawn (dark pixels exist inside the label box, off the box edges).
+  let glyphDark = 0;
+  for (let x = 88; x <= 112; x++) for (let y = 42; y <= 56; y++) if (isDark(sample.at(x, y))) glyphDark++;
+  assert.ok(glyphDark > 10, `label text should be visible (${glyphDark} dark pixels)`);
+});
+
+test('SVG/PNG: elbow/multi-segment rough arrows gap every segment at the label; unlabeled arrows are unchanged', () => {
+  const base = {
+    x: 0,
+    y: 20,
+    angle: 0,
+    strokeWidth: 4,
+    strokeColor: '#111111',
+    backgroundColor: 'transparent',
+    fillStyle: 'solid',
+    strokeStyle: 'solid',
+    roughness: 1,
+    opacity: 100,
+    seed: 424242,
+    version: 1,
+    versionNonce: 1,
+    isDeleted: false,
+    roundness: null,
+    frameId: null,
+    updated: 1,
+    link: null,
+    locked: false,
+  };
+  const elbow = styleElement('arrow', 'elbow-1', {
+    ...base,
+    x: 0,
+    y: 20,
+    width: 120,
+    height: 140,
+    points: [
+      [0, 0],
+      [120, 0],
+      [120, 140],
+    ],
+    startArrowhead: 'dot',
+    endArrowhead: 'triangle',
+    elbowed: true,
+    boundElements: [{ type: 'text', id: 'elbow-label' }],
+    groupIds: ['g:elbow'],
+  });
+  const label = styleElement('text', 'elbow-label', {
+    ...base,
+    type: 'text',
+    x: 102,
+    y: 56,
+    width: 36,
+    height: 24,
+    text: 'elbow',
+    originalText: 'elbow',
+    rawText: 'elbow',
+    fontSize: 16,
+    fontFamily: 5,
+    textAlign: 'center',
+    verticalAlign: 'middle',
+    lineHeight: 1.25,
+    strokeWidth: 1,
+    roughness: 0,
+    backgroundColor: 'transparent',
+    containerId: 'elbow-1',
+    groupIds: ['g:elbow'],
+    boundElements: null,
+  });
+  const plainArrow = { ...elbow, boundElements: [] } as ExcalElement;
+  const labeledScene = manualScene([elbow, label]);
+  const plainScene = manualScene([plainArrow, styleElement('text', 'free-text', {
+    ...base,
+    type: 'text',
+    x: 200,
+    y: 100,
+    width: 60,
+    height: 24,
+    text: 'free',
+    originalText: 'free',
+    rawText: 'free',
+    fontSize: 16,
+    fontFamily: 5,
+    textAlign: 'left',
+    verticalAlign: 'top',
+    strokeWidth: 1,
+    roughness: 0,
+    backgroundColor: 'transparent',
+    containerId: null,
+    boundElements: null,
+  })]);
+
+  const labeledSvg = renderSceneToSvg(labeledScene, { embedFonts: false, padding: 0 }).svg;
+  const plainSvg = renderSceneToSvg(plainScene, { embedFonts: false, padding: 0 }).svg;
+  // Multi-segment arrow gets a gap mask covering the label box (x=102..138, y=56..80) + 5px.
+  assert.ok(labeledSvg.includes('<mask id="exm-arrow-gap-1"'));
+  assert.ok(labeledSvg.includes('<rect x="97" y="51" width="46" height="34" fill="#000"/>'));
+  const labeledArrowMarkup = /<g mask="url\(#exm-arrow-gap-1\)">([\s\S]*?)<\/g>/.exec(labeledSvg)?.[1] ?? '';
+  const plainPaths = plainSvg.match(/<path [^>]*\/>/g) ?? [];
+  const maskedPaths = labeledArrowMarkup.match(/<path [^>]*\/>/g) ?? [];
+  // Underlying arrow markup (shaft + triangle path, dot circle) is identical with/without the label mask.
+  assert.ok(maskedPaths.length >= 2, `expected shaft + triangle arrowhead paths, got ${maskedPaths.length}`);
+  assert.ok(labeledArrowMarkup.includes('<circle '), 'start dot arrowhead present inside masked group');
+  assert.ok(plainSvg.includes('<circle '), 'unlabeled arrow keeps its start dot');
+  assert.deepEqual(maskedPaths, plainPaths.slice(0, maskedPaths.length), 'arrow geometry unchanged by masking');
+  assert.ok(plainSvg.indexOf('>free</text>') > 0, 'free text renders');
+  // Unlabeled arrows and free text produce no mask/defs at all (byte-identical output structure).
+  assert.ok(!plainSvg.includes('<mask'));
+  assert.ok(!plainSvg.includes('<defs>'));
+  assert.equal(renderSceneToSvg(plainScene, { embedFonts: false, padding: 0 }).svg, plainSvg);
+
+  // Pixel check on the vertical segment (x=120, y=20..160): gap at the label, shaft above/below intact.
+  const png = renderSceneToPng(labeledScene, { scale: 1, padding: 0, embedFonts: false });
+  const sample = pixelSampler(labeledSvg, png.png);
+  // The label hole spans y=51..85; check clear background inside the hole band above/below glyphs.
+  for (const y of [53, 55, 82, 84]) {
+    const px = sample.at(120, y);
+    assert.ok(isBgBlue(px), `elbow gap at (120,${y}) should be background, got ${px.join(',')}`);
+  }
+  // Shaft exists above and below the gap (search a small neighborhood for the rough stroke).
+  const hasDarkNear = (cx: number, cy: number, r: number) => {
+    for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) if (isDark(sample.at(x, y))) return true;
+    return false;
+  };
+  assert.ok(hasDarkNear(120, 40, 4), 'vertical shaft above the gap is drawn');
+  assert.ok(hasDarkNear(120, 110, 4), 'vertical shaft below the gap is drawn');
+  assert.ok(hasDarkNear(120, 158, 6), 'end arrowhead near the tip is not clipped');
+  assert.ok(hasDarkNear(0, 20, 6), 'start arrowhead near the tail is not clipped');
 });
