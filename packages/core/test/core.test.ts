@@ -563,12 +563,11 @@ test('quangliz preset: pastel fill palette, black ink and sketchy edges preserve
     assert.equal(q.tones[tone]?.fill, fill, `tone ${tone} fill`);
   }
   assert.equal(Object.keys(q.tones).length, Object.keys(fills).length);
-  // Color palette lives on fills only: text stays black ink, edges stay black + sketchy.
-  for (const tone of ['neutral', 'primary', 'accent', 'success', 'warn', 'danger', 'info', 'violet', 'pink', 'lime', 'panel']) {
+  // Color palette lives on fills only: every tone keeps black ink/text and sketchy edges.
+  for (const tone of Object.keys(fills)) {
     assert.equal(q.tones[tone]!.stroke, '#1e1e1e', `${tone} stroke`);
     assert.equal(q.tones[tone]!.text, '#1e1e1e', `${tone} text`);
   }
-  assert.equal(q.tones.muted!.stroke, '#8a8a8a');
   assert.equal(q.shape.roughness, 1);
   assert.equal(q.edge.strokeColor, '#1e1e1e');
   assert.equal(q.edge.roughness, 1);

@@ -23,7 +23,7 @@ An unknown name fails with `preset_not_found` and lists the available presets.
 
 ### quangliz palette
 
-`quangliz` (version 1.1.0) keeps text and strokes as black ink (`#1e1e1e`; `muted` keeps its existing grey) and only varies fills. Tones:
+`quangliz` (version 1.1.0) keeps all text and strokes as black ink (`#1e1e1e`) and only varies fills. Tones:
 
 | Tone | Fill | Example use |
 |---|---|---|
@@ -35,7 +35,7 @@ An unknown name fails with `preset_not_found` and lists the available presets.
 | `danger` | `#fee2e2` | red card (Friday) |
 | `info` | `#e0f2fe` | sky card (Edith) |
 | `violet` | `#f3e8ff` | purple card (rpi) |
-| `muted` | `#f1f5f9` | slate card (collab); grey stroke/text as before |
+| `muted` | `#f1f5f9` | slate card (collab) |
 | `pink` | `#fce7f3` | pink card (vault) |
 | `lime` | `#ecfccb` | lime card (skills) |
 | `panel` | `#eff6ff` | pale blue panel background (host panel) |

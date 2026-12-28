@@ -68,7 +68,7 @@
     "danger": { "fill": "#fee2e2", "stroke": "#1e1e1e", "text": "#1e1e1e" },
     "info": { "fill": "#e0f2fe", "stroke": "#1e1e1e", "text": "#1e1e1e" },
     "violet": { "fill": "#f3e8ff", "stroke": "#1e1e1e", "text": "#1e1e1e" },
-    "muted": { "fill": "#f1f5f9", "stroke": "#8a8a8a", "text": "#5a5a5a" },
+    "muted": { "fill": "#f1f5f9", "stroke": "#1e1e1e", "text": "#1e1e1e" },
     "pink": { "fill": "#fce7f3", "stroke": "#1e1e1e", "text": "#1e1e1e" },
     "lime": { "fill": "#ecfccb", "stroke": "#1e1e1e", "text": "#1e1e1e" },
     "panel": { "fill": "#eff6ff", "stroke": "#1e1e1e", "text": "#1e1e1e" }
